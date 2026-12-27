@@ -16,6 +16,7 @@
       C.animate(key+'-d',dur,t=>{shownD=fromD.map((f,i)=>lerp(f,toD[i],t));cells.forEach((el,i)=>setDelta(q(el,'d'),K.fromRaw(shownD[i],MET[SIX[i]].change,MET[SIX[i]].polarity)));});
     }
     const setSeg=segWire(root,id=>show(SC[id],600));
+    C.roving(cells,{grid:true});
     root.inspector={targets:cells.map((el,i)=>({el,read:()=>{const id=SIX[i],m=MET[id],b=sc.cmp,d=change(sc.cur[id],b[id],m),o={unit:m.unit,d:2};
       return {title:`${m.name} · ${sc.label}`,rows:[['本期 '+sc.span,text(sc.cur[id],m.kind,o)],['基期 '+b.span,text(b[id],m.kind,o)],[b.label,d.text+' · '+d.verdict]],foot:(id==='aov'?'客单价 = 营收 ÷ 订单数，逐期重算。':id==='margin'||id==='ontime'?'多月合并按权重重算（毛利率按营收、及时率按订单），不做简单平均。':id==='refund'?'退款率 = 退款单 ÷ 订单数，逐期重算。':'')+'三个周期共用一套月度数据。'};}})),placeholder:'轻点任一格查看本期与基期'};
     function reset(){setSeg('month');shownV=SIX.map(()=>0);shownD=SIX.map(()=>0);show(SC.month,700);}
@@ -39,6 +40,7 @@
       stages.forEach((el,i)=>el.setAttribute('aria-label',`${F[i][0]} ${nf(F[i][1])}${i?`，逐步转化 ${K.fmt(rate(i,'step'),'rate').num}，累计转化 ${K.fmt(rate(i,'total'),'rate').num}`:'，起点'}`));
       C.animate(key+'-r',dur,t=>{shown=from.map((f,i)=>lerp(f,to[i],t));paint(shown);});}
     const setSeg=segWire(root,m=>show(m,500));
+    C.roving(stages);
     root.inspector={targets:stages.map((el,i)=>({el,read:()=>({title:F[i][0],rows:[['人数',nf(F[i][1])]].concat(i?[['上一步 '+F[i-1][0],nf(F[i-1][1])],['逐步转化',K.fmt(rate(i,'step'),'rate').num,'var(--s-blue)'],['累计转化',K.fmt(rate(i,'total'),'rate').num],['本步流失',nf(F[i-1][1]-F[i][1])]]:[['说明','漏斗起点']]),foot:'卡面 ≥ 1 万写万（保留 1 位），读数浮层给全值'})})),placeholder:'轻点阶段查看转化与流失'};
     function reset(){setSeg('step');shown=F.map(()=>0);count(C,key,stages.map((el,i)=>({el:q(el,'num'),to:F[i][1],format:v=>fmt(v,'count',{scale:Math.abs(F[i][1])>=1e4?'万':''}).num})));show('step',700);}
     reset();return {reset};

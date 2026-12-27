@@ -1,6 +1,6 @@
   /* ---------- K01 · value card + five states ---------- */
   ChartDemos.kpi_value=(root,C)=>{
-    const M=SC.month.cur,key='kpi-value',STATES=[['ok','正常'],['loading','加载中'],['empty','无数据'],['error','失败'],['stale','延迟']];
+    const M=SC.month.cur,key='kpi-value',STATES=C.stateChoices;
     const cards=[
       {m:'rev',title:'本月营收',v:M.rev,full:v=>nf(Math.round(v*1e4))+' 元',empty:'本月尚无确认收入',foot:'确认收入口径'},
       {m:'ord',title:'订单数',v:M.ord,full:v=>nf(v)+' 单',empty:'本月尚无支付订单',foot:`新客 ${nf(DATA.orderMix.fresh)} · 复购 ${nf(DATA.orderMix.repeat)}`}
@@ -88,10 +88,10 @@
     const tiles=[...root.querySelectorAll('.kpi-card')];
     const sparks=tiles.map((tile,i)=>{const c=cards[i],rv=q(tile,'rv');
       return K.spark(C,q(tile,'spark'),{values:c.values,kind:c.kind,color:c.color,height:46,name:c.title+'逐日走势',valueText:j=>DAYS[j]+' '+c.read(c.values[j]),
-        onScrub:j=>{const at=j??c.values.length-1;rv.className=j===null?'':'live';rv.innerHTML=`<b>${DAYS[at]}</b>${c.read(c.values[at])}`;}});});
+        onScrub:sparkReading(rv,c.values.length-1,j=>DAYS[j],j=>c.read(c.values[j]))});});
     tiles.forEach((tile,i)=>{const c=cards[i],m=MET[c.m],d=change(M[c.m],B.mom[c.m],m);tile.setAttribute('aria-label',`${c.title} ${text(M[c.m],m.kind,{unit:m.unit})}，${B.mom.label}${d.dir} ${d.text.replace(K.MINUS,'')}，${d.verdict}`);});
     root.inspector={targets:tiles.map((tile,i)=>({el:q(tile,'cmp'),read:()=>{const c=cards[i],m=MET[c.m],cur=M[c.m],base=B.mom[c.m],d=change(cur,base,m);
-      return {title:`${c.title} · ${B.mom.label}`,rows:[['本期 '+SC.month.span,text(cur,m.kind,{unit:m.unit})],['基期 '+B.mom.span,text(base,m.kind,{unit:m.unit})],['变化',d.text+' · '+d.verdict]],foot:'迷你图读数写在图旁，主数值始终是当期'};}})),placeholder:'拖过迷你图看逐日读数'};
+      return {title:`${c.title} · ${B.mom.label}`,rows:[['本期 '+SC.month.span,text(cur,m.kind,{unit:m.unit})],['基期 '+B.mom.span,text(base,m.kind,{unit:m.unit})],['变化',d.text+' · '+d.verdict]],foot:'迷你图读数写在图旁，主数值始终是当期'};}})),placeholder:'滑动迷你图或点箭头，逐日查看'};
     function reset(){sparks.forEach(s=>s.clear());count(C,key,cards.map((c,i)=>({el:q(tiles[i],'num'),to:M[c.m],format:v=>fmt(v,MET[c.m].kind,{unit:MET[c.m].unit}).num})));C.animate(key+'-line',900,t=>sparks.forEach(s=>s.progress(t)));}
     reset();return {reset};
   };
@@ -169,10 +169,10 @@
     function setFocus(i,part){rings[i].focus=part;tiles[i].querySelectorAll('.kpi-row').forEach(row=>row.classList.toggle('on',row.dataset.part===part));paintRing(rings[i]);}
     const vals=s=>{const u=K.cardScale('amount',s.target,s.cur.rev);return {target:text(s.target,'amount',{scale:u,short:true}),done:text(s.cur.rev,'amount',{scale:u,short:true}),gap:text(s.gap,'amount',{scale:u,short:true}),time:K.fmt(s.time,'rate').num};};
     // Values are written by fill() so a new page as-of date (截至日) can refresh the whole card.
-    function fill(i){const c=cards[i],s=c.s,tile=tiles[i],v=vals(s),pc=pace(s.rate,s.time),latest=s===SC[c.k];
+    function fill(i){const c=cards[i],s=c.s,tile=tiles[i],v=vals(s),pc=pace(s.rate,s.time);
       PARTS.forEach(([id])=>{q(tile,id).querySelector('b').textContent=v[id];});
       q(tile,'chip').innerHTML=chipHTML(pc.tone,pc.icon,pc.label);q(tile,'need').textContent=`剩余 ${s.left} 天 · 日均需 ${text(s.need,'amount',{short:true,scale:'万'})}`;
-      q(tile,'period').textContent=latest?c.period:`${c.period} · 截至 9/${s.elapsed-(c.k==='year'?243:0)}`;
+      q(tile,'period').textContent=`${c.period} · 截至 9/${s.day}`;
       rings[i].svg.setAttribute('aria-label',`${c.title}达成 ${K.fmt(s.rate,'rate').num}，时间进度 ${v.time}`);
       tile.setAttribute('aria-label',`${c.title}：目标 ${v.target}，达成 ${v.done}，差距 ${v.gap}，时间进度 ${v.time}，${pc.label}`);}
     tiles.forEach((tile,i)=>{PARTS.forEach(([id])=>{const row=q(tile,id);['pointerenter','focus'].forEach(ev=>row.addEventListener(ev,()=>setFocus(i,id)));['pointerleave','blur'].forEach(ev=>row.addEventListener(ev,()=>setFocus(i,null)));});fill(i);});
@@ -182,6 +182,7 @@
         done:()=>({title:`${c.title} · 达成`,rows:[['达成',text(c.s.cur.rev,'amount'),c.color],['达成率',K.fmt(c.s.rate,'rate').num]],foot:'达成率 = 达成 ÷ 目标；环心数字即达成率'}),
         gap:()=>({title:`${c.title} · 差距`,rows:[['差距',text(c.s.gap,'amount')],['剩余天数',c.s.left+' 天'],['日均需',text(c.s.need,'amount')]],foot:'差距 = 目标 − 达成；卡面按卡内最大值统一单位，浮层给原单位'}),
         time:()=>{const pc=pace(c.s.rate,c.s.time);return {title:`${c.title} · 时间进度`,rows:[['已过',c.s.elapsed+' / '+c.s.total+' 天'],['时间进度',K.fmt(c.s.time,'rate').num,'var(--st-bad)'],['达成率',K.fmt(c.s.rate,'rate').num,c.color],['结论',pc.label]],foot:'环上的红色虚线刻度 = 时间进度；弧头落后于刻度即滞后'};}};
+      C.roving(PARTS.map(([id])=>q(tile,id)));
       PARTS.forEach(([id])=>targets.push({el:q(tile,id),read:reads[id]}));
       targets.push({el:rings[i].svg,read:reads.time});
       rings[i].svg.addEventListener('pointerenter',()=>setFocus(i,'done'));rings[i].svg.addEventListener('pointerleave',()=>setFocus(i,null));});

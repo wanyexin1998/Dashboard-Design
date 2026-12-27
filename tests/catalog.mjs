@@ -170,10 +170,14 @@ try {
       await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
       return {
         width:document.documentElement.scrollWidth,
-        clipped:[...document.querySelectorAll('.card-top, .toolbar, .topbar-inner, .chart-host')].filter(el=>el.scrollWidth>el.clientWidth+1).map(el=>el.id||el.className)
+        detached:[...document.querySelectorAll('.tb-option .ftt-lab, #tbl_cross .ftt-bar .ftt-lab')].filter(label=>{
+          const first=label.getBoundingClientRect(),control=label.nextElementSibling.getBoundingClientRect();
+          return first.right>control.left||first.bottom<=control.top||first.top>=control.bottom;
+        }).map(el=>el.textContent),
+        clipped:[...document.querySelectorAll('.card-top, .toolbar, .topbar-inner, .chart-host, .ftt-bar, .ftt-heading, .ftt-scope, #kpi_ring .kpi-head')].filter(el=>el.scrollWidth>el.clientWidth+1).map(el=>el.id||el.className)
       };
     });
-    assert.deepEqual(result,{width,clipped:[]},'width '+width+' '+JSON.stringify(result));
+    assert.deepEqual(result,{width,detached:[],clipped:[]},'width '+width+' '+JSON.stringify(result));
   }
   // A resize from desktop must not apply the fixed-viewBox label scaler to fluid charts.
   await phone.waitForFunction(()=>[...document.querySelectorAll('.kpi-tab-chart,.kpi-hero-chart')].every(

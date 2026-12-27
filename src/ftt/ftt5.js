@@ -11,11 +11,14 @@
     const ACTIONS=[['inspect','只读'],['drill','下钻'],['select','勾选'],['filter','联动']];
     let gran='region',action='inspect',drillTo=null,T=null,linked=[],picked=[];
     root.classList.add('ftt-host');
-    root.innerHTML=`${bar('DETAIL','明细表',`<span class="ftt-lab">粒度</span>${seg('粒度',[['region','区域'],['day','区域 × 日']],'region','g-gran')}<span class="ftt-lab">行点击</span>${seg('行点击',ACTIONS,'inspect','g-act')}`)}
+    root.innerHTML=`${bar('DETAIL','明细表',`
+      <div class="tb-option"><span class="ftt-lab">粒度</span>${seg('粒度',[['region','区域'],['day','区域 × 日']],'region','g-gran')}</div>
+      <div class="tb-option"><span class="ftt-lab">行点击</span>${seg('行点击',ACTIONS,'inspect','g-act')}</div>`)}
       <div class="tb-ctx" data-k="ctx"></div>
       <div data-k="tb"></div>
       <div class="ftt-panel" data-k="side" hidden><h4>LINKED<b>联动结果 · 渠道构成</b></h4><div class="fk-hbars" data-k="side-bars"></div></div>
       <p class="ftt-note" data-k="note"></p>`;
+    caption(root);
     const setGran=segWire(root.querySelector('.g-gran'),g=>{gran=g;drillTo=null;linked=[];picked=[];if(gran==='day'&&action==='drill'){action='inspect';setAct('inspect');}build();say(root,g==='day'?'粒度：区域 × 日，超过 50 行自动分页':'粒度：区域');});
     const setAct=segWire(root.querySelector('.g-act'),a=>{if(gran==='day'&&a==='drill'){setAct(action);say(root,'逐日明细没有下级，不能下钻');return;}action=a;drillTo=null;linked=[];picked=[];build();say(root,`行点击：${ACTIONS.find(x=>x[0]===a)[1]}`);});
     const drill=root.querySelector('.g-act [data-choice=drill]');
@@ -57,7 +60,7 @@
       if(action==='drill')el.innerHTML=`<span class="crumb">${drillTo?`<button type="button" data-k="up">全部区域</button><span aria-hidden="true">›</span><b>${regName(drillTo)}</b>`:'<b>全部区域</b><span class="mut">· 点击有 › 的行下钻</span>'}</span>`;
       else if(action==='select'){const rs=T.rows().filter(r=>picked.includes(r.id));el.innerHTML=rs.length?`<span>已选 <b>${rs.length}</b> 行</span> · <span>合计 <b>${W(sum(rs.map(r=>r.rev)))}</b> 万元</span> · <span><b>${N(sum(rs.map(r=>r.ord)))}</b> 单</span> <button type="button" class="fk-btn ghost" data-k="clr">清除</button>`:'<span class="mut">勾选后显示营收和订单合计</span>';}
       else if(action==='filter'){el.innerHTML='';FK.applied(el,{items:linked.map(id=>({id,dash:true,label:`${gran==='day'?'日期与区域':'区域'} = <b>${linkName(id)}</b> · 来自 明细表`,aria:`联动：${linkName(id)}，来自明细表`})),onRemove:id=>{linked=linked.filter(x=>x!==id);T.setFilterOn(linked);ctx();side();},onClear:()=>{linked=[];T.setFilterOn([]);ctx();side();},empty:'点任一行联动下方渠道构成'});}
-      else el.innerHTML=`<span class="mut">${gran==='day'?`9/1–${md(AsOf.key())} · ${AsOf.get()*6} 行`:`本月 9/1–${md(AsOf.key())} · 按区域汇总`}</span>`;
+      else el.innerHTML=`<span class="mut">${gran==='day'?`每日分区域 · ${AsOf.get()*6} 行`:`按区域汇总 · ${REG.length} 个区域`}</span>`;
       el.querySelector('[data-k="up"]')?.addEventListener('click',()=>{const from=drillTo;drillTo=null;build();[...T.el.tBodies[0].rows].find(tr=>tr.dataset.key===from)?.focus();say(root,'已返回全部区域');});
       el.querySelector('[data-k="clr"]')?.addEventListener('click',()=>{
         T.clearSelection();
@@ -83,15 +86,16 @@
 
   /* ---------- B03 · cross tab with a size threshold (FineBI's warning) ---------- */
   ChartDemos.tbl_cross=(root,C)=>{
-    const LIMIT=60;let dim='channel',forced=false,T=null;
+    const LIMIT=60,cells=new WeakMap();let dim='channel',forced=false,T=null;
     root.classList.add('ftt-host');
     root.innerHTML=`${bar('CROSS TAB','交叉表',`<span class="ftt-lab">列维度</span>${seg('列维度',[['channel','渠道'],['week','周'],['day','日']],'channel')}`)}
       <div class="tb-banner" data-k="banner" hidden></div>
       <div data-k="tb"></div>
       <p class="ftt-note">方向键可以逐格查看。右侧为各行小计，底部为各列合计。<b>合计按可见数值相加</b>。超过 ${LIMIT} 格时可自行决定是否展开。</p>`;
+    caption(root,()=>'营收（万元） · '+monthSpan());
     const setDim=segWire(root.querySelector('.ftt-bar'),d=>{if(d==='day'&&!forced&&REG.length*colsFor(d).length>LIMIT){showBanner(d);setDim(dim);return;}dim=d;build();say(root,`列维度：${{channel:'渠道',week:'周',day:'日'}[d]}`);});
     function colsFor(d){const E=AsOf.get();if(d==='channel')return CH.map(c=>({id:c.id,label:c.name,f:{channels:[c.id]}}));
-      if(d==='week'){const w=[];for(let a=1;a<=E;a+=7){const b=Math.min(a+6,E);w.push({id:'w'+a,label:`${md(key(2026,9,a))}–${md(key(2026,9,b))}`+(b-a<6?'（未满）':''),f:{from:a,to:b}});}return w;}
+      if(d==='week'){const w=[];for(let a=1;a<=E;a+=7){const b=Math.min(a+6,E);w.push({id:'w'+a,label:shortSpan(key(2026,9,a),key(2026,9,b))+(b-a<6?'（未满）':''),f:{from:a,to:b}});}return w;}
       return Array.from({length:E},(_,i)=>({id:'d'+(i+1),label:`9/${i+1}`,f:{from:i+1,to:i+1}}));}
     function showBanner(d,focus=true){const n=REG.length*colsFor(d).length,b=qk(root,'banner');b.hidden=false;
       b.innerHTML=`<span>行 × 列 = ${REG.length} × ${colsFor(d).length} = <b>${n}</b> 格，超过 ${LIMIT} 格。按周查看更便于比较，也可以展开全部日期。</span><span class="fk-row"><button type="button" class="fk-btn" data-k="wk">改看周</button><button type="button" class="fk-btn" data-k="go">仍然展开</button></span>`;
@@ -102,14 +106,26 @@
       // display-first aggregation: cells rounded, subtotals and totals are sums of displayed cells
       const rows=REG.map(r=>{const o={id:r.id,name:r.name};C_.forEach(c=>{o[c.id]=Math.round(q({...c.f,regions:[r.id]}).rev*10)/10;});o.sub=Math.round(sum(C_.map(c=>o[c.id]))*10)/10;return o;});
       const cols=[{id:'name',label:'区域 / '+{channel:'渠道',week:'周',day:'日'}[dim],rowHeader:true,value:r=>r.name},...C_.map(c=>({id:c.id,label:c.label,num:true,type:'amount',value:r=>r[c.id]})),{id:'sub',label:'小计',num:true,type:'amount',sortable:true,value:r=>r.sub,cls:'subtot'}];
+      // The footer and all cell shares use the same displayed amounts.
+      // Rebuild their lookup only when the dimension or reporting date changes.
+      const totals=Object.fromEntries(cols.slice(1).map(c=>[c.id,Math.round(sum(rows.map(r=>r[c.id]))*10)/10]));
+      const labels=new Map(rows.map(r=>[String(r.id),r]));
       T=TBK.create(qk(root,'tb'),{root,caption:`区域 × ${{channel:'渠道',week:'周',day:'日'}[dim]}营收交叉表（万元）`,key:r=>r.id,rows,columns:cols,
-        total:rs=>{const o={name:'合计'};[...C_.map(c=>c.id),'sub'].forEach(id=>{o[id]=W(Math.round(sum(rs.map(r=>r[id]))*10)/10);});return o;},
-        read:r=>({title:`${r.name} · 小计`,rows:[['小计',text(r.sub,'amount')],['占全部',P(r.sub/sum(rows.map(x=>x.sub)))]],foot:'轻点数值查看交叉明细'}),onRender:mark});
-      mark();}
-    function mark(){
-      qk(root,'tb').querySelectorAll('tbody td.num').forEach(td=>{
-        td.dataset.metricTarget='true';
-        td.tabIndex=-1;
+        total:()=>({name:'合计',...Object.fromEntries(Object.entries(totals).map(([k,v])=>[k,W(v)]))}),
+        read:r=>({title:`${r.name} · 小计`,rows:[['小计',text(r.sub,'amount')],['占全部',P(totals.sub?r.sub/totals.sub:0)]],foot:'轻点数值查看交叉明细'}),
+        onRender(){
+          for(const el of tbHost.querySelectorAll('tbody td.num')){
+            el.dataset.metricTarget='true';el.tabIndex=-1;
+            const r=labels.get(el.parentElement.dataset.key),c=cols[el.cellIndex];
+            const v=r[c.id],total=totals[c.id];
+            let reading;
+            cells.set(el,{el,read:()=>reading??={
+              title:`${r.name} × ${c.label}`,
+              rows:[['营收',text(v,'amount')],['占本行',P(r.sub?v/r.sub:0)],['占本列',P(total?v/total:0)]],
+              foot:'十字高亮所在行列；小计与合计由显示值相加'
+            }});
+          }
+        }
       });
     }
     const tbHost=qk(root,'tb');
@@ -154,10 +170,7 @@
         say(root,'日维度已超过 '+LIMIT+' 格，暂按周显示，可选择仍然展开。');
       }else build();
     });
-    root.inspector={targets:[],lookup:el=>{if(el.tagName==='TD'&&el.closest('tbody')&&T.el.contains(el)){const tr=el.parentElement,r=T.rows().find(x=>x.id===tr.dataset.key),colId=T.el.tHead.rows[0].cells[el.cellIndex]?.id?.split('-').pop();
-        const C_=colsFor(dim),c=C_.find(x=>x.id===colId)||{id:'sub',label:'小计'},v=r[c.id],colTot=sum(T.rows().map(x=>x[c.id]));
-        return {el,read:()=>({title:`${r.name} × ${c.label}`,rows:[['营收',text(v,'amount')],['占本行',P(r.sub?v/r.sub:0)],['占本列',P(colTot?v/colTot:0)]],foot:'十字高亮所在行列；小计与合计由显示值相加'})};}
-      return T.lookup(el);},placeholder:'轻点数值查看行列交叉处的明细'};
+    root.inspector={targets:[],lookup:el=>cells.get(el)||T.lookup(el),placeholder:'轻点数值查看行列交叉处的明细'};
     function reset(){dim='channel';forced=false;setDim('channel');build();}
     build();
     return {reset};
@@ -214,6 +227,7 @@
     root.innerHTML=`${bar('GROUPED','分组小计','<button type="button" class="fk-btn" data-k="all">全部展开</button><button type="button" class="fk-btn" data-k="none">全部收起</button>')}
       <div class="tb-wrap"><table class="tb" data-k="t"><caption id="${cap}" class="sr-only">区域 × 渠道分组表，组头含小计</caption><thead><tr><th scope="col">区域 / 渠道</th><th scope="col" class="num">营收（万元）</th><th scope="col" class="barcol">组内占比</th><th scope="col" class="num">占全部</th><th scope="col" class="num">订单</th></tr></thead></table></div>
       <p class="ftt-note"><b>组头始终显示小计。</b>展开后先看渠道在组内的占比，再比较各组在全部营收中的占比。↑ ↓ 逐行查看，← 返回组头或收起。</p>`;
+    caption(root);
     const table=qk(root,'t'),fit=scrollRegion(table.parentElement,cap);let data=[];
     function render(){const tot=q({}),byR=q({},'region');data=REG.map(r=>{const c=q({regions:[r.id]},'channel'),members=CH.map(x=>({id:r.id+'-'+x.id,name:x.name,rev:c.get(x.id).rev,ord:c.get(x.id).ord})).sort((a,b)=>b.rev-a.rev);
         const rv=FD.apportion(members.map(m=>m.rev)),ov=FD.apportion(members.map(m=>m.ord),1);members.forEach((m,i)=>{m.rv=rv[i];m.ov=ov[i];});return {r,members,rev:sum(rv),ord:sum(ov)};});
@@ -221,7 +235,7 @@
       table.querySelectorAll('tbody,tfoot').forEach(x=>x.remove());
       data.forEach(g=>{const tb=document.createElement('tbody'),gid=`${cap}-${g.r.id}`,isOpen=open.has(g.r.id);
         tb.innerHTML=`<tr class="grp" data-key="${g.r.id}" data-metric-target="true"><th scope="rowgroup" id="${gid}"><button type="button" class="tb-exp" aria-expanded="${isOpen}" aria-controls="${g.members.map(m=>gid+'-'+m.id).join(' ')}" aria-label="${isOpen?'收起':'展开'} ${g.r.name}">▸</button>${g.r.name} <span class="sub">${g.members.length} 个渠道 · 小计</span></th><td class="num">${W(g.rev)}</td><td class="barcol"></td><td class="num">${P(g.rev/grand)}</td><td class="num">${N(g.ord)}</td></tr>`+
-          g.members.map(m=>`<tr class="member" id="${gid}-${m.id}" data-key="${m.id}" data-metric-target="true" tabindex="-1"${isOpen?'':' hidden'}><th scope="row">${m.name}</th><td class="num">${W(m.rv)}</td><td class="barcol"><span class="tb-bar"><i style="width:${(m.rv/g.rev*100).toFixed(1)}%"></i></span><span class="tb-barv">${P(m.rv/g.rev)}</span></td><td class="num mut">${P(m.rv/grand)}</td><td class="num">${N(m.ov)}</td></tr>`).join('');
+          g.members.map(m=>`<tr class="member" id="${gid}-${m.id}" data-key="${m.id}" aria-label="${g.r.name} · ${m.name}，营收 ${WU(m.rv)}，订单 ${N(m.ov)} 单" data-metric-target="true" tabindex="-1"${isOpen?'':' hidden'}><th scope="row">${m.name}</th><td class="num">${W(m.rv)}</td><td class="barcol"><span class="tb-bar"><i style="width:${(m.rv/g.rev*100).toFixed(1)}%"></i></span><span class="tb-barv">${P(m.rv/g.rev)}</span></td><td class="num mut">${P(m.rv/grand)}</td><td class="num">${N(m.ov)}</td></tr>`).join('');
         table.appendChild(tb);});
       const tf=document.createElement('tfoot');tf.innerHTML=`<tr><th scope="row">合计</th><td class="num">${W(grand)}</td><td class="barcol"></td><td class="num">100.0%</td><td class="num">${N(grandO)}</td></tr>`;table.appendChild(tf);
       table.querySelectorAll('.tb-exp').forEach(b=>{b.addEventListener('click',()=>toggle(b.closest('tr').dataset.key,b));b.addEventListener('keydown',e=>{if(e.key==='ArrowRight'||e.key==='ArrowLeft'){e.preventDefault();e.stopPropagation();const k=b.closest('tr').dataset.key;if((e.key==='ArrowRight')!==open.has(k))toggle(k,b);}});});fit();}
@@ -257,12 +271,13 @@
     root.innerHTML=`${bar('EXPANDABLE','可展开行','按 → 展开，按 ← 收起')}
       <div class="tb-wrap"><table class="tb" data-k="t"><caption id="${cap}" class="sr-only">区域可展开到省份</caption><thead><tr><th scope="col">区域 / 省份</th><th scope="col" class="num">营收（万元）</th><th scope="col" class="num">订单</th><th scope="col" class="num">环比同期</th><th scope="col" class="barcol">占比</th></tr></thead><tbody></tbody><tfoot></tfoot></table></div>
       <p class="ftt-note">点击区域左侧的箭头查看省份。<b>省份占比以所属区域为分母</b>，区域占比以总营收为分母。↑ ↓ 逐行查看，← 返回上级。</p>`;
+    caption(root);
     const table=qk(root,'t'),tbody=table.tBodies[0],fit=scrollRegion(table.parentElement,cap);let rows=[],kids=new Map();
     function render(focusKey=null){rows=regionRows();const tot=sum(rows.map(r=>r.rev)),mx=Math.max(...rows.map(r=>r.rev));kids=new Map(rows.map(r=>[r.id,provRows(r.id)]));
       const rv=FD.apportion(rows.map(r=>r.rev)),ov=FD.apportion(rows.map(r=>r.ord),1);rows.forEach((r,i)=>{r.rv=rv[i];r.ov=ov[i];});
       tbody.innerHTML=rows.map(r=>{const ks=kids.get(r.id),isOpen=open.has(r.id),pv=FD.apportion(ks.map(k=>k.rev)),po=FD.apportion(ks.map(k=>k.ord),1);
-        return `<tr data-key="${r.id}" data-metric-target="true" tabindex="-1"><th scope="row"><button type="button" class="tb-exp" aria-expanded="${isOpen}" aria-controls="${ks.map(k=>cap+'-'+k.id.replace('.','-')).join(' ')}" aria-label="${isOpen?'收起':'展开'} ${r.name} 的 ${ks.length} 个省份">▸</button>${r.name}</th><td class="num">${W(r.rv)}</td><td class="num">${N(r.ov)}</td><td class="num">${deltaHTML(dlt(r.rev,r.base))}</td><td class="barcol"><span class="tb-bar"><i style="width:${(r.rev/mx*100).toFixed(1)}%"></i></span><span class="tb-barv">${P(r.rv/tot)}</span></td></tr>`
-          +ks.map((k,i)=>`<tr class="child" id="${cap}-${k.id.replace('.','-')}" data-key="${k.id}" data-metric-target="true" tabindex="-1"${isOpen?'':' hidden'}><th scope="row">${k.name}</th><td class="num">${W(pv[i])}</td><td class="num">${N(po[i])}</td><td class="num">${deltaHTML(dlt(k.rev,k.base))}</td><td class="barcol"><span class="tb-barv mut">占${r.name} ${P(pv[i]/r.rv)}</span></td></tr>`).join('');}).join('');
+        return `<tr data-key="${r.id}" aria-label="${r.name}，营收 ${WU(r.rv)}，订单 ${N(r.ov)} 单" data-metric-target="true" tabindex="-1"><th scope="row"><button type="button" class="tb-exp" aria-expanded="${isOpen}" aria-controls="${ks.map(k=>cap+'-'+k.id.replace('.','-')).join(' ')}" aria-label="${isOpen?'收起':'展开'} ${r.name} 的 ${ks.length} 个省份">▸</button>${r.name}</th><td class="num">${W(r.rv)}</td><td class="num">${N(r.ov)}</td><td class="num">${deltaHTML(dlt(r.rev,r.base))}</td><td class="barcol"><span class="tb-bar"><i style="width:${(r.rev/mx*100).toFixed(1)}%"></i></span><span class="tb-barv">${P(r.rv/tot)}</span></td></tr>`
+          +ks.map((k,i)=>`<tr class="child" id="${cap}-${k.id.replace('.','-')}" data-key="${k.id}" aria-label="${r.name} · ${k.name}，营收 ${WU(pv[i])}，订单 ${N(po[i])} 单" data-metric-target="true" tabindex="-1"${isOpen?'':' hidden'}><th scope="row">${k.name}</th><td class="num">${W(pv[i])}</td><td class="num">${N(po[i])}</td><td class="num">${deltaHTML(dlt(k.rev,k.base))}</td><td class="barcol"><span class="tb-barv mut">占${r.name} ${P(pv[i]/r.rv)}</span></td></tr>`).join('');}).join('');
       table.tFoot.innerHTML=`<tr><th scope="row">合计</th><td class="num">${W(sum(rows.map(r=>r.rv)))}</td><td class="num">${N(sum(rows.map(r=>r.ov)))}</td><td class="num">${deltaHTML(dlt(sum(rows.map(r=>r.rev)),sum(rows.map(r=>r.base))))}</td><td class="barcol"></td></tr>`;
       tbody.querySelectorAll('.tb-exp').forEach(b=>{const k=b.closest('tr').dataset.key;b.addEventListener('click',()=>toggle(k));
         b.addEventListener('keydown',e=>{if(e.key==='ArrowRight'&&!open.has(k)||e.key==='ArrowLeft'&&open.has(k)){e.preventDefault();e.stopPropagation();toggle(k);}});});
@@ -278,11 +293,12 @@
 
   /* ---------- B07 · comparison column groups: real colspan headers + headers/id (decision D6), five states ---------- */
   ChartDemos.tbl_compare=(root,C)=>{
-    const ST=[['ok','正常'],['loading','加载中'],['empty','暂无数据'],['error','加载失败'],['stale','数据延迟']];let T=null;
+    const ST=C.stateChoices;let T=null;
     root.classList.add('ftt-host');
     root.innerHTML=`${bar('COLUMN GROUPS','对比列组',`<span class="ftt-lab">状态</span>${seg('表格状态',ST,'ok')}`)}
       <div data-k="tb"></div>
       <p class="ftt-note">按区域对照本期与上月同期。<b>每组列共用一个表头</b>，可直接比较营收与订单的变化。切换右上角的状态可预览加载、延迟和重试。</p>`;
+    caption(root,()=>'营收及差额 · 万元');
     let pending;
     function changeState(s,delay=1600){
       clearTimeout(pending);
@@ -293,8 +309,8 @@
     }
     const setSt=segWire(root.querySelector('.ftt-bar'),s=>changeState(s));
     function build(){const rows=regionRows().map(r=>({...r,diff:r.rev-r.base}));
-      T=TBK.create(qk(root,'tb'),{root,caption:`本期 9/1–${md(AsOf.key())} 与基期 8/1–8/${AsOf.get()} 对比`,key:r=>r.id,rows,
-        groups:[{id:'cur',label:`本期 9/1–${md(AsOf.key())}`,cols:['rev','ord'],tone:'a'},{id:'base',label:`基期 8/1–8/${AsOf.get()}`,cols:['base','baseOrd'],tone:'b'},{id:'chg',label:'变化',cols:['diff','mom'],tone:'c'}],
+      T=TBK.create(qk(root,'tb'),{root,caption:`本期 ${monthSpan()} 与基期 ${monthSpan(8)} 对比`,key:r=>r.id,rows,
+        groups:[{id:'cur',label:`本期 ${monthSpan()}`,cols:['rev','ord'],tone:'a'},{id:'base',label:`基期 ${monthSpan(8)}`,cols:['base','baseOrd'],tone:'b'},{id:'chg',label:'变化',cols:['diff','mom'],tone:'c'}],
         columns:[{id:'name',label:'区域',rowHeader:true,value:r=>r.name},colAmount('rev','营收'),colCount('ord','订单'),colAmount('base','营收',{cls:'mut'}),colCount('baseOrd','订单',{cls:'mut'}),
           {id:'diff',label:'差额（万元）',num:true,sortable:true,value:r=>r.diff,render:(r,v)=>(v>=0?'+':K.MINUS)+W(Math.abs(v))},colDelta('mom','环比','rev','base')],
         total:(rs,val)=>{const a=sum(rs.map(r=>val({id:'rev'},r))),b=sum(rs.map(r=>val({id:'base'},r)));return {name:'合计',rev:W(a),ord:N(sum(rs.map(r=>val({id:'ord'},r)))),base:W(b),baseOrd:N(sum(rs.map(r=>val({id:'baseOrd'},r)))),diff:(a-b>=0?'+':K.MINUS)+W(Math.abs(a-b)),mom:deltaHTML(dlt(a,b))};},

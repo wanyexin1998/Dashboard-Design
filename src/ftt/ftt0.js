@@ -87,7 +87,22 @@
       try{const url=new URL(location.href);url.hash=s?'!'+s:'';const now=Date.now();writing=true;
         if(push&&now-lastPush>800){history.pushState(MARK,'',url.href);lastPush=now;}else history.replaceState(MARK,'',url.href);}catch(e){}finally{writing=false;}
     }
-    function notify(){parse();subs.forEach((fns,k)=>fns.forEach(fn=>fn(map.get(k))));}
+    function notify(){
+      const previous=map;
+      parse();
+      // One history navigation may fire both popstate and hashchange.
+      if(previous.size===map.size&&[...map].every(([k,v])=>previous.get(k)===v))return;
+      // Unrelated navigation must leave a user's other pinned results
+      // alone. A reporting date change can alter the defaults of every query.
+      const dateChanged=previous.get('asof')!==map.get('asof');
+      const changed=[...subs].filter(([k])=>dateChanged||previous.get(k)!==map.get(k));
+      if(!changed.length)return;
+      // A history entry is one action, even when it restores many queries.
+      ChartKit.updateSilently(document,()=>{
+        for(const [key,fns] of changed)for(const fn of fns)fn(map.get(key));
+      });
+      ChartKit.announce(document.getElementById('page-status'),`已恢复页面选择，数据截至 ${md(AsOf.key())}`);
+    }
     parse();
     // State lives in '#!…' hashes and in the history entries written here, which carry MARK. The entry the page opened on is
     // marked too, so stepping back to an all-default entry (no hash at all) restores the defaults. Plain anchors (#tokens,

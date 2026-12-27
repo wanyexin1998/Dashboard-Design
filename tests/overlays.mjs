@@ -39,6 +39,44 @@ try {
       assert.equal(await button.getAttribute('aria-expanded'),'false',id);
     }
   }
+  const open=p.locator('#flt_drawer [data-k=open]'),drawer=p.locator('#flt_drawer .fk-drawer');
+  // An Escape sent in the same task as open has to reach the drawer.
+  const rapid=await open.evaluate(btn=>{
+    btn.click();
+    const focused=document.activeElement;
+    focused.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true,cancelable:true}));
+    return !!focused.closest('.fk-drawer')&&btn.getAttribute('aria-expanded')==='false'&&
+           document.activeElement===btn&&window.opener===null;
+  });
+  assert.ok(rapid,'immediate Escape with no change to the browser opener');
+  for(const via of ['keyboard','button']){
+    const field=drawer.locator('[data-k=d-reg] .fk-chip').nth(1);
+    const search=p.locator('#catalog input');
+    const status=drawer.locator('[data-k=pending]');
+    const index=async()=>{
+      if(via==='keyboard')await p.keyboard.press('Control+k');
+      else await p.locator('.index-open').tap();
+      await search.waitFor();
+    };
+    await open.tap();
+    await field.tap();
+    assert.match(await status.innerText(),/1 项未应用/);
+    const hash=await p.evaluate(()=>location.hash);
+    await index();
+    await search.press('Escape');
+    await p.waitForSelector('#flt_drawer .fk-drawer .fk-chip:focus');
+    assert.ok(await field.evaluate(el=>el===document.activeElement));
+    assert.match(await status.innerText(),/1 项未应用/);
+    await index();
+    await search.fill('K04');
+    await search.press('Enter');
+    assert.ok(await drawer.isHidden());
+    assert.equal(await p.locator('#kpi_target h2:focus').count(),1);
+    assert.equal(await p.evaluate(()=>location.hash),hash);
+  }
+  await p.locator('#flt_result input[type=range]').press('Control+k');
+  assert.ok(await p.locator('#catalog').isVisible());
+  await p.keyboard.press('Escape');
   assert.deepEqual(errors,[]);
   console.log('overlays GREEN');
 } finally {await browser.close();}

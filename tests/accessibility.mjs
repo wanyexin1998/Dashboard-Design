@@ -28,6 +28,17 @@ try {
       });
       console.log(width,theme,JSON.stringify(issues));
       if (issues.length) process.exitCode=1;
+      // Temporary views introduce a labelled range picker. Check it open
+      // on the card in both themes as well as the default read-only example.
+      await p.click('#tab_dyn [data-k=add]');
+      await p.selectOption('#tab_dyn [role=tabpanel]:visible select','south');
+      const view=await p.evaluate(async()=>{
+        const result=await axe.run('#tab_dyn',{runOnly:{type:'tag',values:['wcag2a','wcag2aa','wcag21a','wcag21aa','wcag22aa']}});
+        return result.violations.map(v=>[v.id,v.nodes[0].target]);
+      });
+      console.log('view',width,theme,JSON.stringify(view));
+      if(view.length)process.exitCode=1;
+      await p.click('#tab_dyn .card-replay');
       if (width===390) {
         await p.click('#flt_range [data-k=trig]');
         const calendar = await p.evaluate(async () => {

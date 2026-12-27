@@ -85,6 +85,7 @@ try {
           const max=el.scrollWidth-el.clientWidth,over=max>1;
           check(nav.matches('.tb-pan')&&nav.hidden!==over,'show navigation only when necessary');
           check((el.tabIndex===0&&el.getAttribute('role')==='region')===over,'named scroll region');
+          check((getComputedStyle(tr.querySelector('th')).position==='sticky')===over,'pin row labels only on overflow');
           if(!over||item.done)continue;
           const [prev,next]=nav.querySelectorAll('button');
           check(el.getAttribute('aria-labelledby')===table.caption.id,'caption labels scroller');

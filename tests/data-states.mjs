@@ -61,9 +61,43 @@ try {
   assert.equal(await rows.count(),30);
   assert.ok(await detail.locator('.tb-pager').isHidden());
 
+  // Validate every displayed amount and percentage against this render,
+  // including partial weeks, subtotals, and reporting date changes.
+  const checkCross=async()=>{
+    const mismatches=await cross.evaluate(card=>{
+      const root=card.querySelector('.chart-host'),table=root.querySelector('table');
+      const body=[...table.tBodies[0].rows],headers=table.tHead.rows[0].cells;
+      const n=v=>parseFloat(v.replaceAll(',',''));
+      const amount=cell=>n(cell.textContent);
+      const errors=[];
+      const matches=(value,total,s)=>Math.abs(n(s)-(total?value/total*100:0))<=.050001;
+      for(const cell of table.tFoot.rows[0].cells){
+        const j=cell.cellIndex;
+        if(!j)continue;
+        const sum=body.reduce((t,r)=>t+amount(r.cells[j]),0);
+        if(Math.abs(sum-amount(cell))>.0001)errors.push('footer '+j);
+        for(const row of body){
+          const td=row.cells[j],v=amount(td),sub=amount(row.lastElementChild);
+          const col=headers[j].cloneNode(true);
+          for(const el of col.querySelectorAll('[aria-hidden=true]'))el.remove();
+          const expected=row.cells[0].textContent.trim()+' × '+col.textContent.trim();
+          const {title,rows}=root.inspector.lookup(td).read();
+          const [money,part,share]=rows.map(r=>r[1]);
+          if(title!==expected||n(money)!==v||!matches(v,sub,part)||!matches(v,sum,share)){
+            errors.push({expected,title,v,money,sub,part,sum,share});
+          }
+        }
+      }
+      return errors.slice(0,2);
+    });
+    assert.deepEqual(mismatches,[]);
+  };
+  await checkCross();
+
   // The warning should be a real threshold, not a special case for the day dimension.
   await choose(cross,'day');
   assert.equal(await cross.locator('thead th').count(),7);
+  await checkCross();
   assert.ok(await cross.locator('[data-k=banner]').isHidden());
   await cross.locator('tbody tr').first().focus();
   await page.keyboard.press('ArrowRight');
@@ -77,22 +111,29 @@ try {
   await page.keyboard.press('ArrowLeft');
   assert.equal(await cross.locator('tbody tr:focus').count(),1);
   await choose(cross,'week');
+  await checkCross();
   await page.click('#asof-pill button');
   assert.equal(await page.locator('#asof-pill:focus').count(),1);
   await asOf('10');
   await choose(cross,'day');
   assert.equal(await cross.locator('thead th').count(),12);
+  await checkCross();
   assert.ok(await cross.locator('[data-k=banner]').isHidden());
   await page.click('#asof-pill button');
   assert.ok(await cross.locator('[data-k=banner]').isVisible());
   assert.equal(await cross.locator('[data-k=banner] :focus').count(),0);
   assert.equal(await cross.locator('thead th').count(),6);
+  await checkCross();
   await cross.locator('[data-k=wk]').click();
   await choose(cross,'day');
   assert.ok(await cross.locator('[data-k=banner]').isVisible());
   await cross.locator('[data-k=go]').click();
   assert.equal(await cross.locator('thead th').count(),24);
   assert.equal(await cross.locator('[data-choice=day]:focus').count(),1);
+  await checkCross();
+
+  await cross.locator('[data-col=sub]').click();
+  await checkCross();
 
   // Keep selection, sorting and meaningful focus when the dataset is refreshed.
   await choose(detail,'select');

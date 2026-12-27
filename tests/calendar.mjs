@@ -17,12 +17,34 @@ try {
   };
   for (let day=1;day<=22;day++) {
     await navigate('09'+String(day).padStart(2,'0'),day);
-    const issues=await page.evaluate(async()=>{
+    const issues=await page.evaluate(async day=>{
       await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
       const issues=[];
       const invalid=/NaN|Infinity|undefined|\[object [A-Za-z]+\]/;
       for(const card of document.querySelectorAll('.specimen')){
         if(invalid.test(card.innerText)||card.querySelector('.card-error'))issues.push([card.id,'invalid value']);
+      }
+      // Each card should carry its own period even if the toolbar is out
+      // of sight or a link restores an older month-to-date selection.
+      const span=day===1?'9/1':'9/1–9/'+day;
+      const monthly=['flt_multi','flt_cascade','flt_facet','flt_drawer','flt_result',
+        'tab_line','tab_badge','tab_over','tab_dyn','tbl_detail','tbl_cross','tbl_group','tbl_expand'];
+      for(const id of monthly){
+        const note=document.querySelector('#'+id+' .ftt-scope');
+        const expected=(id==='tbl_cross'?'营收（万元） · ':id==='tab_badge'?'经营数据 · ':'')+span;
+        if(!note||note.innerText!==expected||!note.offsetWidth)issues.push([id,note?.innerText,expected]);
+      }
+      const overview=document.querySelector('#tab_vert [data-k=basis]');
+      if(overview.innerText!==span)issues.push(['T07 overview',overview.innerText]);
+      const unit=document.querySelector('#tbl_compare .ftt-scope');
+      if(unit.innerText!=='营收及差额 · 万元')issues.push(['B07 units',unit.innerText]);
+      const dates=[...document.querySelectorAll('#kpi_ring [data-k=period]')];
+      if(dates.length!==2||dates.some(el=>!el.innerText.endsWith('截至 9/'+day)))
+        issues.push(['K05',dates.map(el=>el.innerText)]);
+      const duplicate=/(?:^|[^0-9])([89]\/\d{1,2})\s*–\s*\1(?!\d)/;
+      for(const card of document.querySelectorAll('article.ftt-spec, #kpi_target, #kpi_ring')){
+        const repeated=card.innerText.match(duplicate);
+        if(repeated)issues.push([card.id,repeated[0]]);
       }
       // The column totals must agree with both the displayed components and the unrounded facts.
       const read=(row,k)=>Math.round(10*Number(row.cells[k].innerText.replace(/,/g,'')));
@@ -103,9 +125,20 @@ try {
       const rect=label.getBoundingClientRect(),box=label.closest('.kpi-card').getBoundingClientRect();
       if(rect.left<box.left||rect.right>box.right)issues.push(['K04 marker',rect.left,rect.right]);
       return issues;
-    });
+    },day);
     assert.deepEqual(issues,[],'9/'+day+' '+JSON.stringify(issues));
   }
+  // Service metrics follow an independent weekly release. They keep
+  // their own dates when the shared month-to-date window is shortened.
+  const basis=page.locator('#tab_vert [data-k=basis]');
+  for(const day of [1,15]){
+    await navigate('09'+String(day).padStart(2,'0')+'&t07=service',day);
+    assert.equal(await basis.innerText(),'按周更新 · 9/16–9/22');
+  }
+  await page.locator('#tab_vert [data-id=channel]').click();
+  assert.equal(await basis.innerText(),'9/1–9/15');
+  await page.locator('#tab_vert [data-id=service]').click();
+  assert.equal(await basis.innerText(),'按周更新 · 9/16–9/22');
   for(const malformed of ['0900','0932','bad-day']) {
     await navigate('0907',7);
     await navigate(malformed,22);

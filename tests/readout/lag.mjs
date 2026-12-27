@@ -124,7 +124,10 @@ for(const {id,wide,local} of rows){
   print(id,wide);
   if(local)print(id+' · 局部',local);
 }
-const bad=rows.filter(r=>r.p95>16);console.log('p95 > 16ms 的卡片：',bad.length,bad.map(r=>r.id).join(' '));
+const worst=rows[0];
+if(worst)console.log('P95 最高',worst.id,worst.p95+'ms',worst.local&&worst.local.p95>worst.wide.p95?'局部':'全宽');
+const bad=rows.filter(r=>r.p95>16);
+console.log('p95 > 16ms 的卡片：',bad.length,bad.map(r=>r.id+' ('+r.p95+'ms)').join(' '));
 const total=k=>rows.reduce((n,x)=>n+x.wide[k]+(x.local?.[k]??0),0);
 console.log('实测卡片',rows.length,'总移动次数',total('n'),'命中读数',total('hits'));
 await b.close();

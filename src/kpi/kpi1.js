@@ -42,7 +42,7 @@
     quarter:{id:'quarter',label:'本季',span:'7/1–9/22',cur:agg([6,7,8]),cmp:B.qoq,elapsed:A.qDay,total:A.qDays,target:DATA.target.quarter.rev},
     year:{id:'year',label:'本年',span:'1/1–9/22',cur:agg([0,1,2,3,4,5,6,7,8]),cmp:B.yoyY,elapsed:A.yDay,total:A.yDays,target:DATA.target.year.rev}
   };
-  Object.values(SC).forEach(s=>{s.time=s.elapsed/s.total;s.left=s.total-s.elapsed;s.rate=s.cur.rev/s.target;s.gap=s.target-s.cur.rev;s.need=s.gap/s.left;});
+  Object.values(SC).forEach(s=>{s.day=A.day;s.time=s.elapsed/s.total;s.left=s.total-s.elapsed;s.rate=s.cur.rev/s.target;s.gap=s.target-s.cur.rev;s.need=s.gap/s.left;});
   const TM=DATA.target.month;TM.aov=TM.rev*1e4/TM.ord; // 客单价目标 = 营收目标 ÷ 订单目标
   const CUM=DY.rev.reduce((a,v)=>(a.push((a.length?a[a.length-1]:0)+v),a),[]);
   const LAST7=sum(DY.rev.slice(-7))/7,FORECAST=CUM[CUM.length-1]+LAST7*SC.month.left;
@@ -62,6 +62,26 @@
     refund:{name:'退款率',en:'REFUND',kind:'rate',polarity:'down',change:'pp',note:'退款订单 ÷ 订单数'},
     ontime:{name:'交付及时率',en:'ON-TIME',kind:'rate',polarity:'up',change:'pp',note:'按承诺时效签收的订单 ÷ 已签收订单'}
   };
+  // The rule and the hollow marker move as a unit. Their vertical limits
+  // change only on resize. Neither should intercept the pointer.
+  function sampleGuide(C,svg,dot,style={}){
+    const group=C.s('g',{visibility:'hidden','pointer-events':'none','aria-hidden':'true'},svg);
+    const rule=C.s('line',{stroke:'var(--c-text)','stroke-opacity':.35,'stroke-dasharray':'3 4',...style},group);
+    const marker=C.s('circle',{fill:'var(--c-surface)',...dot},group);
+    let visible=false,lastX,lastY;
+    return {
+      limits(top,bottom){
+        rule.setAttribute('y1',top);rule.setAttribute('y2',bottom);
+      },
+      move(x,y){
+        if(x!==lastX){group.style.transform='translateX('+x+'px)';lastX=x;}
+        if(y!==lastY){marker.style.transform='translateY('+y+'px)';lastY=y;}
+        if(!visible){group.setAttribute('visibility','visible');visible=true;}
+      },
+      hide(){if(visible){group.setAttribute('visibility','hidden');visible=false;}}
+    };
+  }
+
   /* ---------- 3 · KpiKit: format, compare, judge, animate ---------- */
   const K=window.KpiKit=(()=>{
     const MINUS='−';
@@ -108,49 +128,143 @@
     const statusChip=(tone,k)=>chipHTML(tone,STATUS[tone].icon,STATUS[tone].label,k);
     // Count numbers from → to in one frame loop; the box keeps its final width so the unit does not slide.
     function count(C,key,items,dur=700){
-      items.forEach(it=>{it.el.style.minWidth='';it.el.textContent=it.format(it.to);const w=it.el.getBoundingClientRect().width;if(w)it.el.style.minWidth=Math.ceil(w)+'px';});
-      C.animate(key,dur,t=>items.forEach(it=>{const from=it.from??0;it.el.textContent=it.format(from+(it.to-from)*t);if(t>=1)it.el.style.minWidth='';}));
+      let sized=false;
+      C.animate(key,dur,t=>{
+        // An instant render never needs width locks. During a real count
+        // measure all final values together before writing any widths.
+        if(!sized&&t<1){
+          sized=true;
+          for(const it of items){it.el.style.minWidth='';it.el.textContent=it.format(it.to);}
+          const widths=items.map(it=>Math.ceil(it.el.getBoundingClientRect().width));
+          widths.forEach((w,i)=>{if(w)items[i].el.style.minWidth=w+'px';});
+        }
+        for(const it of items){
+          const from=it.from??0,value=it.format(from+(it.to-from)*t);
+          if(it.el.textContent!==value)it.el.textContent=value;
+          if(t>=1)it.el.style.minWidth='';
+        }
+      });
     }
     const lerp=(a,b,t)=>a+(b-a)*t;
     // Mini chart (area / line / bars) drawn at its real pixel width. The readout is written beside it;
     // the headline number stays on the current period (decision D6).
     function spark(C,svg,o){
-      const n=o.values.length,H=o.height||44,pad=o.pad??3,kind=o.kind||'area';
+      const n=o.values.length,pad=o.pad??3,kind=o.kind||'area';
       const vmax=o.max??Math.max(...o.values),vmin=kind==='bars'?0:(o.min??Math.min(...o.values));
-      let W=0,progress=1,hot=null;
-      svg.classList.add('kpi-spark');svg.style.height=H+'px';
+      let W=0,H=o.height||44,progress=1,hot=null;
+      svg.classList.add('kpi-spark');svg.style.setProperty('--spark-height',H+'px');
       svg.setAttribute('role','slider');svg.setAttribute('tabindex','0');svg.setAttribute('aria-label',o.name+'；左右方向键逐点查看');
       svg.setAttribute('aria-valuemin','1');svg.setAttribute('aria-valuemax',String(n));
       const area=kind==='area'?C.s('path',{fill:o.color,stroke:'none'},svg):null;
       const line=kind!=='bars'?C.s('path',{fill:'none',stroke:o.color,'stroke-width':1.6,'stroke-linejoin':'round','stroke-linecap':'round',pathLength:1,'stroke-dasharray':'1 1'},svg):null;
-      const bars=kind==='bars'?o.values.map(()=>C.s('rect',{rx:1,fill:o.color},svg)):[];
-      const guide=C.s('line',{stroke:'var(--c-text)','stroke-opacity':.4,'stroke-dasharray':'2 3',visibility:'hidden','pointer-events':'none'},svg);
+      const bars=kind==='bars'?o.values.map((_,i)=>{
+        const partial=o.partialLast&&i===n-1;
+        return C.s('rect',{rx:1,fill:o.color,'stroke-dasharray':partial?'2 2':'none',stroke:partial?o.color:'none'},svg);
+      }):[];
       const last=kind!=='bars'?C.s('circle',{r:3.2,fill:o.color,stroke:'var(--c-surface)','stroke-width':2,'pointer-events':'none'},svg):null;
-      const hdot=kind!=='bars'?C.s('circle',{r:3,fill:'var(--c-surface)',stroke:'var(--c-text)','stroke-width':1.5,visibility:'hidden','pointer-events':'none'},svg):null;
+      const guide=kind==='bars'?null:sampleGuide(C,svg,
+        {r:3,stroke:'var(--c-text)','stroke-width':1.5},
+        {'stroke-opacity':.4,'stroke-dasharray':'2 3'});
       const step=()=>kind==='bars'?(W-2*pad)/n:(W-2*pad)/Math.max(1,n-1);
       const x=i=>kind==='bars'?pad+(i+.5)*step():pad+i*step();
       const y=v=>H-pad-(v-vmin)/((vmax-vmin)||1)*(H-2*pad);
+      function paintProgress(){
+        if(!W)return;
+        if(kind==='bars'){
+          bars.forEach((r,i)=>{
+            const h=Math.max(1,o.values[i]/(vmax||1)*(H-2*pad)*progress);
+            r.setAttribute('y',(H-pad-h).toFixed(1));
+            r.setAttribute('height',h.toFixed(1));
+          });
+        }else{
+          line.setAttribute('stroke-dashoffset',String(1-progress));
+          if(area)area.setAttribute('fill-opacity',(.15*progress).toFixed(3));
+          last.setAttribute('opacity',progress>=.98?1:0);
+        }
+      }
       function draw(){
-        W=svg.getBoundingClientRect().width;if(!W)return;svg.setAttribute('viewBox',`0 0 ${W} ${H}`);
-        if(kind==='bars'){const bw=Math.max(1.5,Math.min(9,step()*.64));bars.forEach((r,i)=>{const h=Math.max(1,o.values[i]/(vmax||1)*(H-2*pad)*progress);r.setAttribute('x',(x(i)-bw/2).toFixed(1));r.setAttribute('width',bw.toFixed(1));r.setAttribute('y',(H-pad-h).toFixed(1));r.setAttribute('height',h.toFixed(1));const partial=o.partialLast&&i===n-1;r.setAttribute('stroke-dasharray',partial?'2 2':'none');C.paint(r,'stroke',partial?o.color:'none');});}
-        else{const d=o.values.map((v,i)=>(i?'L':'M')+x(i).toFixed(1)+','+y(v).toFixed(1)).join('');line.setAttribute('d',d);line.setAttribute('stroke-dashoffset',String(1-progress));
-          if(area){area.setAttribute('d',d+`L${x(n-1).toFixed(1)},${H}L${x(0).toFixed(1)},${H}Z`);area.setAttribute('fill-opacity',(.15*progress).toFixed(3));}
-          last.setAttribute('cx',x(n-1));last.setAttribute('cy',y(o.values[n-1]));last.setAttribute('opacity',progress>=.98?1:0);}
-        mark();
+        if(!W)return;
+        svg.setAttribute('viewBox',`0 0 ${W} ${H}`);
+        if(kind==='bars'){
+          const bw=Math.max(1.5,Math.min(9,step()*.64));
+          bars.forEach((r,i)=>{
+            r.setAttribute('x',(x(i)-bw/2).toFixed(1));
+            r.setAttribute('width',bw.toFixed(1));
+          });
+        }else{
+          guide.limits(0,H);
+          const d=o.values.map((v,i)=>(i?'L':'M')+x(i).toFixed(1)+','+y(v).toFixed(1)).join('');
+          line.setAttribute('d',d);
+          if(area)area.setAttribute('d',d+`L${x(n-1).toFixed(1)},${H}L${x(0).toFixed(1)},${H}Z`);
+          last.setAttribute('cx',x(n-1));last.setAttribute('cy',y(o.values[n-1]));
+        }
+        paintProgress();mark();
       }
-      // Scrubbing only moves the marks (bar emphasis, hollow dot, guide). The shape is redrawn on resize and entrance only,
-      // and a move that stays on the same point writes nothing.
-      function mark(){
-        if(!W){draw();return;}
-        if(kind==='bars')bars.forEach((r,i)=>{const partial=o.partialLast&&i===n-1;r.setAttribute('opacity',hot===null?(partial?.45:1):i===hot?1:.32);});
-        else{if(hot!==null){hdot.setAttribute('cx',x(hot));hdot.setAttribute('cy',y(o.values[hot]));}hdot.setAttribute('visibility',hot===null?'hidden':'visible');}
-        if(hot!==null){guide.setAttribute('x1',x(hot));guide.setAttribute('x2',x(hot));guide.setAttribute('y1',0);guide.setAttribute('y2',H);}
-        guide.setAttribute('visibility',hot===null||kind==='bars'?'hidden':'visible');
+      // Moving from one bar to the next affects only those two bars.
+      // Clearing the selection restores the partial period's lighter fill.
+      function mark(prior=null){
+        if(!W)return;
+        if(kind==='bars'){
+          if(prior!==null&&hot!==null){
+            bars[prior].setAttribute('opacity',.32);
+            bars[hot].setAttribute('opacity',1);
+          }else{
+            bars.forEach((r,i)=>{
+              const base=(o.partialLast&&i===n-1) ? .45 : 1;
+              r.setAttribute('opacity',hot===null?base:i===hot?1:.32);
+            });
+          }
+          return;
+        }
+        if(hot===null)guide.hide();
+        else guide.move(x(hot),y(o.values[hot]));
       }
+      const block=svg.closest('.kpi-spark-block')||svg;
+      const readout=block.querySelector('.kpi-readout');
+      const status=()=>svg.closest('.chart-host')?.querySelector(':scope > [role=status]');
+      const narrow=matchMedia('(max-width:700px)');
+      // Use the same selection as the slider. The amount and date in this
+      // readout are also the target of the two buttons on a narrow screen.
+      function control(delta){
+        const b=document.createElement('button');
+        b.type='button';b.className='kpi-step';
+        const label=o.unit==='月'?(delta<0?'上个月':'下个月'):(delta<0?'前一':'后一')+(o.unit||'天');
+        b.setAttribute('aria-label',o.name+'，'+label);
+        b.addEventListener('click',()=>{
+          const at=(hot??n-1)+delta;
+          if(at<0||at>=n||gesture.active)return;
+          set(at);
+          C.announce(status(),o.name+'，'+o.valueText(at));
+        });
+        b.addEventListener('keydown',e=>{
+          if(e.key!=='Escape')return;
+          e.preventDefault();e.stopPropagation();
+          set(null);svg.focus({preventScroll:true});
+          C.cancelNotice(status());
+        });
+        return b;
+      }
+      // The spark renderer also supports a standalone SVG without a readout.
+      const previous=readout&&control(-1),next=readout&&control(1);
+      if(readout){readout.prepend(previous);readout.append(next);}
       let marked=false;
-      function set(i){if(marked&&i===hot)return;marked=true;hot=i;mark();const at=i??n-1;svg.setAttribute('aria-valuenow',String(at+1));svg.setAttribute('aria-valuetext',o.valueText(at));o.onScrub&&o.onScrub(i);}
-      const at=e=>{const r=svg.getBoundingClientRect(),px=e.clientX-r.left;return C.clamp(kind==='bars'?Math.floor((px-pad)/step()):Math.round((px-pad)/step()),0,n-1);};
-      const scrub=e=>set(at(e));
+      function set(i){
+        if(marked&&i===hot)return;
+        const prior=hot,at=i??n-1,last=prior??n-1;
+        hot=i;mark(prior);
+        svg.setAttribute('aria-valuenow',String(at+1));
+        svg.setAttribute('aria-valuetext',o.valueText(at));
+        if(!marked||at===0||last===0)previous?.setAttribute('aria-disabled',String(at===0));
+        if(!marked||at===n-1||last===n-1)next?.setAttribute('aria-disabled',String(at===n-1));
+        marked=true;
+        o.onScrub?.(i);
+      }
+      function scrub(e){
+        const point=W&&C.localPoint(svg,e);
+        if(!point)return;
+        const position=(point.x-pad)/step();
+        set(C.clamp(kind==='bars'?Math.floor(position):Math.round(position),0,n-1));
+      }
       const gesture=C.onDrag(svg,{
         start:scrub,move:scrub,
         end(e,cancelled){if(cancelled)set(null);else scrub(e);}
@@ -158,21 +272,23 @@
       svg.addEventListener('pointermove',e=>{
         if(e.pointerType!=='touch'&&!gesture.active&&!e.buttons)scrub(e);
       });
-      svg.addEventListener('pointerleave',e=>{if(e.pointerType!=='touch'&&!gesture.active)set(null);});
+      function leave(e){
+        if(e.pointerType!=='touch'&&!gesture.active&&!block.contains(document.activeElement))set(null);
+      }
+      svg.addEventListener('pointerleave',e=>{
+        if(!narrow.matches||!block.contains(e.relatedTarget))leave(e);
+      });
+      block.addEventListener('pointerleave',leave);
       svg.addEventListener('keydown',e=>{if(!['ArrowLeft','ArrowRight','Home','End','Escape'].includes(e.key))return;e.preventDefault();e.stopPropagation();if(e.key==='Escape'){set(null);return;}const cur=hot??n-1;set(e.key==='Home'?0:e.key==='End'?n-1:C.clamp(cur+(e.key==='ArrowLeft'?-1:1),0,n-1));});
-      svg.addEventListener('blur',()=>{if(hot!==null)set(null);});
-      new ResizeObserver(draw).observe(svg);
+      block.addEventListener('focusout',e=>{
+        if(!block.contains(e.relatedTarget)&&!gesture.active)set(null);
+      });
+      C.trackLayout(svg,({width,height})=>{W=width;H=height;draw();});
       set(null);
-      return {draw,progress(p){progress=p;draw();},clear(){gesture.cancel();set(null);}};
+      return {draw,progress(p){progress=p;paintProgress();},clear(){gesture.cancel();set(null);}};
     }
     // Roving focus inside a group (strip items, tabs): one tab stop, arrows move.
-    function roving(items,onMove){
-      items.forEach((el,i)=>{el.setAttribute('tabindex',i?'-1':'0');el.addEventListener('keydown',e=>{
-        const k=e.key;if(!['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Home','End'].includes(k))return;e.preventDefault();
-        const next=k==='Home'?0:k==='End'?items.length-1:(i+(k==='ArrowLeft'||k==='ArrowUp'?-1:1)+items.length)%items.length;
-        e.stopPropagation();items.forEach((x,j)=>x.setAttribute('tabindex',j===next?'0':'-1'));items[next].focus();onMove&&onMove(next);});
-        el.addEventListener('focus',()=>items.forEach(x=>x.setAttribute('tabindex',x===el?'0':'-1')));});
-    }
+    function roving(items,onMove){ChartKit.roving(items,{onMove,wrap:true,grid:true});}
     function niceStep(span,count=3){const raw=span/Math.max(1,count),p=10**Math.floor(Math.log10(raw)),m=raw/p;return (m<=1?1:m<=2?2:m<=2.5?2.5:m<=5?5:10)*p;}
     function niceDomain(lo,hi,count=3){const s=niceStep(hi-lo,count);return {min:Math.floor(lo/s)*s,max:Math.ceil(hi/s)*s,step:s};}
     return {MINUS,nf,fmt,text,cardScale,change,fromRaw,deltaHTML,setDelta,pace,STATUS,band,chipHTML,setChip,statusChip,count,lerp,spark,roving,niceDomain};
@@ -187,10 +303,22 @@
   const valueHTML=(k='num',unit='')=>`<div class="kpi-value" data-k="${k}-box"><span class="kpi-num" data-k="${k}">0</span><span class="unit" data-k="${k}-unit">${unit}</span></div>`;
   const cmpRow=(label,d,base,k)=>`<span data-k="${k}"><span>${label}</span>${deltaHTML(d)}</span>`;
   const signed=(v,kind,o)=>{const f=text(v,kind,o);return v>0?'+'+f:f;};
+  // Preserve both the date and the amount during scrubbing. Their nodes
+  // stay in the layout, so an expanded date can wrap as one unit.
+  function sparkReading(host,last,label,value){
+    const date=document.createElement('b'),amount=document.createElement('span');
+    host.replaceChildren(date,amount);
+    return index=>{
+      const at=index??last;
+      host.classList.toggle('live',index!==null);
+      date.textContent=label(at);
+      amount.textContent=value(at);
+    };
+  }
   const DAYS=DY.rev.map((_,i)=>'9/'+(i+1));
   // Month / quarter / year as of a September day (page-level 截至日, decision D3). scAt(22) equals SC.
   function scAt(day){const d=Math.max(1,Math.min(A.day,day|0)),rev=sum(DY.rev.slice(0,d)),ord=sum(DY.ord.slice(0,d)),ref=sum(DY.ref.slice(0,d));
-    const mk=(id,label,from,prevRev,prevOrd,before,total,target)=>{const s={id,label,span:`${from}–9/${d}`,cur:{rev:prevRev+rev,ord:prevOrd+ord},elapsed:before+d,total,target};
+    const mk=(id,label,from,prevRev,prevOrd,before,total,target)=>{const s={id,label,day:d,span:from==='9/1'&&d===1?from:`${from}–9/${d}`,cur:{rev:prevRev+rev,ord:prevOrd+ord},elapsed:before+d,total,target};
       s.time=s.elapsed/s.total;s.left=s.total-s.elapsed;s.rate=s.cur.rev/s.target;s.gap=s.target-s.cur.rev;s.need=s.gap/s.left;return s;};
     const out={month:mk('month','本月','9/1',0,0,0,A.monthDays,DATA.target.month.rev),quarter:mk('quarter','本季','7/1',MO.rev[6]+MO.rev[7],MO.ord[6]+MO.ord[7],62,A.qDays,DATA.target.quarter.rev),
       year:mk('year','本年','1/1',sum(MO.rev.slice(0,8)),sum(MO.ord.slice(0,8)),243,A.yDays,DATA.target.year.rev)};

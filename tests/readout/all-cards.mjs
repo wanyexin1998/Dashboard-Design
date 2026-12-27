@@ -45,6 +45,18 @@ try{
       });
       await settle();
       if(!focused||!await hasReading())failures.push(id+' key');
+      if(width>700){
+        const result=await page.evaluate(()=>{
+          const panel=document.querySelector('.metric-panel').getBoundingClientRect();
+          const target=document.activeElement.getBoundingClientRect();
+          const header=document.querySelector('.topbar').getBoundingClientRect().bottom;
+          if(panel.top<header||panel.bottom>innerHeight||panel.left<0||panel.right>innerWidth)return 'bounds';
+          if(panel.left<target.right&&target.left<panel.right&&panel.top<target.bottom&&target.top<panel.bottom){
+            return 'focus covered';
+          }
+        });
+        if(result)failures.push(id+' '+result);
+      }
       await page.keyboard.press('Escape');
       await settle();
       if(await hasReading())failures.push(id+' escape');
@@ -54,6 +66,24 @@ try{
       await settle();
       if(!await hasReading())failures.push(id+' tap');
       if(width>700)await page.touchscreen.tap(20,232);
+    }
+    if(width>700){
+      // Both a control in the same card and its previous toolbar button
+      // must be completely clear on the first frame of reverse traversal.
+      for(const id of ['flt_quick','tab_pill','flt_drawer','tbl_detail']){
+        const card=page.locator('#'+id);
+        await card.evaluate(el=>el.scrollIntoView({block:'center',behavior:'instant'}));
+        const first=card.locator('[data-metric-target][tabindex="0"]').first();
+        await first.focus();
+        assert.ok(await page.locator('.metric-panel').isVisible(),id);
+        await card.locator('.card-replay').focus();
+        assert.ok(await page.locator('.metric-panel').isHidden(),id+' replay');
+        const sort=card.locator('thead .tb-sort').first();
+        if(await sort.count()){
+          await first.focus();await sort.focus();
+          assert.ok(await page.locator('.metric-panel').isHidden(),id+' sort');
+        }
+      }
     }
     await page.close();
     console.log(width,'cards',ids.length,'errors',errors.slice(0,3),'failures',JSON.stringify(failures));

@@ -35,6 +35,8 @@ try {
       // Let the sticky header scroll away before capturing an individual card.
       document.querySelector('header').style.position='relative';
       document.documentElement.style.scrollBehavior='auto';
+      document.documentElement.style.scrollPadding='0';
+      for(const card of document.querySelectorAll('article.specimen'))card.style.scrollMargin='0';
       const label = el => [...el.childNodes].filter(n => n.nodeType===Node.TEXT_NODE)
         .map(n => n.textContent).join('').trim();
       const groups = Object.fromEntries([...document.querySelectorAll('.filter[data-filter]')]
@@ -65,17 +67,32 @@ try {
       const dir = device+'/'+theme;
       mkdirSync(path.join(dest, dir), {recursive:true});
       await page.locator('[data-theme-choice='+theme+']').evaluate(btn=>btn.click());
+      // A card can almost fit the viewport while its caption lies outside
+      // the painted region. Fit the tallest specimen before capturing any.
+      const tallest = await page.locator('article.specimen').evaluateAll(nodes =>
+        Math.ceil(Math.max(...nodes.map(node=>node.getBoundingClientRect().height))));
+      const size = page.viewportSize();
+      if (tallest+16>size.height) await page.setViewportSize({width,height:tallest+16});
       await page.mouse.move(1,1);
       for (const card of cards) {
         const element = page.locator('article#'+card.id);
-        const valid = await element.evaluate(async node => {
+        const clip = await element.evaluate(async node => {
           node.scrollIntoView({block:'start', behavior:'instant'});
           await new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done)));
-          return node.scrollWidth<=node.clientWidth+1 && !node.querySelector('.card-error')
+          const box=node.getBoundingClientRect(),caption=node.querySelector('.card-caption p');
+          const text=caption.getBoundingClientRect();
+          const valid = box.top>=-1 && box.bottom<=innerHeight+1 && box.left>=0 && box.right<=innerWidth
+            && text.height>0 && text.bottom<=box.bottom+1 && caption.innerText.trim().length>0
+            && node.scrollWidth<=node.clientWidth+1 && !node.querySelector('.card-error')
             && !/NaN|undefined|Infinity/.test(node.innerText);
+          if(!valid)return null;
+          // Paired cards share their caption row on the page. A single-card
+          // export should include just its own lines and original bottom inset.
+          const inset=parseFloat(getComputedStyle(caption.parentElement).paddingBottom);
+          return {x:box.left,y:box.top,width:box.width,height:Math.min(box.bottom,text.bottom+inset)-box.top};
         });
-        assert.ok(valid, dir+' '+card.n+' 渲染异常');
-        const png = await element.screenshot({
+        assert.ok(clip, dir+' '+card.n+' 渲染异常');
+        const png = await page.screenshot({clip,
           path:path.join(dest,dir,card.file), animations:'disabled', type:'png'
         });
         // The first two PNG IHDR fields are the pixel width and height.
@@ -89,7 +106,7 @@ try {
   const json = JSON.stringify({cards,groups,devices,scale}).replaceAll('<','\\u003c');
   const html = template.replace('__LOGO__',()=>logo).replace('__DATA__',()=>json);
   writeFileSync(path.join(dest,'index.html'),html);
-  console.log('✓ dist/chart-studies-gallery/index.html');
+  console.log('✓',path.relative(ROOT,path.join(dest,'index.html')));
 } finally {
   await browser.close();
 }

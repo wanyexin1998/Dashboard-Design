@@ -112,6 +112,8 @@ try {
     const table=document.querySelector('#goal .chart-detail table');
     const widths=new Set(),failures=[];
     const values=[5400,7200,3800,8500,6100,9100,4400];
+    const bars=document.querySelector('#goal .chart-host').inspector.targets;
+    const format=v=>v.toLocaleString('zh-CN')+' 步';
     for(let target=2000;target<=10000;target+=100){
       const actual=Number(slider.getAttribute('aria-valuenow'));
       const count=Number(document.querySelector('#goal .goal-count').textContent);
@@ -123,6 +125,13 @@ try {
         const matches=gap===0?shown==='刚好达标':Number(shown)===gap;
         if(!matches||cells[3].textContent!==Math.round(values[i]*100/target)+'%')failures.push([target,i,shown]);
         if([...cells].some(cell=>cell.scrollWidth>cell.clientWidth+1))failures.push([target,i,'overflow']);
+        const {title,rows}=bars[i].read();
+        const state=gap===0?'恰好达标':gap>0?'超过目标':'距目标还差';
+        const color=gap>=0?'var(--s-orange)':'var(--c-text-4)';
+        if(title!==cells[0].textContent||rows[0][1]!==format(values[i])||rows[0][2]!==color||
+           rows[1][1]!==format(target)||rows[2][0]!==state||rows[2][1]!==format(Math.abs(gap))){
+          failures.push([target,i,'stale readout',title,rows]);
+        }
       });
       slider.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowUp',bubbles:true}));
     }

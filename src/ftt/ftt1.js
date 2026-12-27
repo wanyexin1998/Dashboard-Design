@@ -11,6 +11,23 @@
     ChartKit.announce(root.querySelector(':scope > .sr-only[role="status"]'),msg,delay);
   }
   function bar(en,name,right=''){return `<div class="ftt-bar"><span class="eyebrow">${en}<b>${name}</b></span>${right?`<div class="ftt-bar-end">${right}</div>`:''}</div>`;}
+  const shortSpan=(from,to)=>spanText(from,to).replaceAll(' ','');
+  const monthSpan=(month=9)=>shortSpan(key(2026,month,1),key(2026,month,AsOf.get()));
+  // Keep the period beside the subject when a card is viewed away from the
+  // page toolbar. Title and period may wrap as a pair, never within a date.
+  function caption(root,format=monthSpan){
+    const title=root.querySelector('.ftt-bar .eyebrow');
+    const head=document.createElement('div'),value=document.createElement('span');
+    head.className='ftt-heading';
+    value.className='ftt-scope';
+    title.replaceWith(head);head.append(title,value);
+    function refresh(){
+      const text=format();
+      if(value.textContent!==text)value.textContent=text;
+    }
+    AsOf.on(refresh);
+    refresh();return refresh;
+  }
   const seg=(label,choices,active,cls='')=>`<div class="segmented ${cls}" role="group" aria-label="${label}">${choices.map(([id,name])=>`<button type="button" data-choice="${id}" aria-pressed="${id===active}">${name}</button>`).join('')}</div>`;
   function segWire(host,fn){const bs=[...host.querySelectorAll('[data-choice]')];const set=id=>bs.forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.choice===id)));bs.forEach(b=>b.addEventListener('click',()=>{set(b.dataset.choice);fn(b.dataset.choice);}));return set;}
   // Delta between two values with the KPI polarity rules; null when the base is missing.
@@ -21,6 +38,11 @@
     let openPop=null;
     document.addEventListener('pointerdown',e=>{if(openPop&&!openPop.panel.contains(e.target)&&!openPop.trigger.contains(e.target))openPop.close(false);},true);
     addEventListener('resize',()=>{if(openPop)openPop.place();});
+    function refitList(){
+      if(openPop?.panel.classList.contains('fk-pop-list'))openPop.place();
+    }
+    window.visualViewport?.addEventListener('resize',refitList);
+    window.visualViewport?.addEventListener('scroll',refitList);
     // Popover anchored under its trigger; flips up near the viewport bottom and is clamped horizontally.
     function pop(trigger,panel,o={}){
       trigger.setAttribute('aria-expanded','false');if(!panel.id)panel.id=nid('pop');trigger.setAttribute('aria-controls',panel.id);panel.hidden=true;
@@ -29,12 +51,32 @@
         open(focus=true){if(api.isOpen)return;if(openPop&&openPop!==api)openPop.close(false);panel.hidden=false;trigger.setAttribute('aria-expanded','true');api.isOpen=true;openPop=api;raise(true);api.place();o.onOpen&&o.onOpen(focus);api.place();},
         close(back=true){if(!api.isOpen)return;panel.hidden=true;trigger.setAttribute('aria-expanded','false');api.isOpen=false;if(openPop===api)openPop=null;raise(false);o.onClose&&o.onClose();if(back)trigger.focus();},
         toggle(){api.isOpen?api.close():api.open();},
-        place(){panel.classList.remove('up');panel.style.left='';
-          const tr=trigger.getBoundingClientRect(),pr=panel.getBoundingClientRect(),vw=document.documentElement.clientWidth;
-          if(pr.bottom>innerHeight-8&&tr.top-pr.height-14>(document.querySelector('.topbar')?.getBoundingClientRect().bottom||0))panel.classList.add('up');
-          const r2=panel.getBoundingClientRect();let shift=0;if(r2.right>vw-8)shift=vw-8-r2.right;if(r2.left+shift<8)shift=8-r2.left;if(shift)panel.style.left=shift+'px';
-          // Neither side has room (short viewport): bring the panel into view instead of leaving it below the fold.
-          const r3=panel.getBoundingClientRect(),top=(document.querySelector('.topbar')?.getBoundingClientRect().bottom||0);if(r3.bottom>innerHeight||r3.top<top)panel.scrollIntoView({block:'nearest'});}};
+        place(){
+          panel.classList.remove('up');
+          panel.style.left='';
+          const multi=panel.classList.contains('fk-pop-list');
+          const view=multi&&ChartKit.keyboardViewport();
+          const header=document.querySelector('.topbar')?.getBoundingClientRect().bottom||0;
+          const top=multi?Math.max(header+4,view?view.top+8:8):header;
+          const bottom=(view?view.bottom:innerHeight)-8;
+          if(multi){
+            const room=Math.max(0,bottom-top);
+            panel.classList.toggle('compact',room<244);
+            panel.style.maxHeight=room+'px';
+          }
+          const tr=trigger.getBoundingClientRect(),pr=panel.getBoundingClientRect();
+          if(pr.bottom>bottom&&tr.top-pr.height-14>top)panel.classList.add('up');
+          const rect=panel.getBoundingClientRect(),width=document.documentElement.clientWidth;
+          let shift=Math.min(0,width-8-rect.right);
+          if(rect.left+shift<8)shift=8-rect.left;
+          if(shift)panel.style.left=shift+'px';
+          // Scroll the document only when neither side has room.
+          if(multi){
+            const delta=rect.top<top?rect.top-top:Math.max(0,rect.bottom-bottom);
+            if(Math.abs(delta)>.5)window.scrollBy({top:delta,behavior:'instant'});
+          }else if(rect.bottom>innerHeight||rect.top<top)panel.scrollIntoView({block:'nearest'});
+        }
+      };
       function raise(on){const a=trigger.closest('.specimen');if(a)a.classList.toggle('fk-raised',on);}
       panel.addEventListener('keydown',e=>{if(e.key==='Escape'){e.stopPropagation();e.preventDefault();api.close(true);}});
       // Escape also works while focus is still on the trigger (e.g. before the panel has taken focus).
@@ -46,7 +88,7 @@
     // Chips: single = radiogroup (arrows move and select), multi = toggle buttons (arrows move, Space toggles).
     function chips(host,{items,mode='single',value,label,onChange}){
       host.classList.add('fk-chips');host.setAttribute('role',mode==='single'?'radiogroup':'group');host.setAttribute('aria-label',label);
-      host.innerHTML=items.map(it=>`<button type="button" class="fk-chip" data-id="${it.id}"${mode==='single'?' role="radio"':''}${it.title?` title="${esc(it.title)}"`:''}>${it.label}</button>`).join('');
+      host.innerHTML=items.map(it=>`<button type="button" class="fk-chip" data-id="${it.id}"${it.id==='all'&&label?` aria-label="${esc(it.label+label)}"`:''}${mode==='single'?' role="radio"':''}${it.title?` title="${esc(it.title)}"`:''}>${it.label}</button>`).join('');
       const btns=[...host.children];let val=mode==='single'?value:new Set(value||[]);
       const on=id=>mode==='single'?id===val:id==='all'?val.size===0:val.has(id);
       function paint(){btns.forEach(b=>{const v=on(b.dataset.id);b.classList.toggle('on',v);b.setAttribute(mode==='single'?'aria-checked':'aria-pressed',String(v));});
@@ -120,37 +162,60 @@
       anchor.classList.add('fk-anchor');
       anchor.innerHTML=`<button type="button" class="fk-field" aria-haspopup="dialog"><span class="k">${o.label}</span><b></b><span class="caret" aria-hidden="true">▾</span></button>
         <div class="fk-pop fk-pop-list" role="dialog" aria-label="${o.label}筛选">
-          <div class="fk-search"><span aria-hidden="true">⌕</span><input type="text" role="combobox" aria-autocomplete="list" aria-expanded="true" aria-controls="${lb}" aria-label="搜索${o.label}" placeholder="搜索${o.label}" autocomplete="off" id="${sid}"></div>
+          <div class="fk-search">
+            <svg width="16" height="16" viewBox="0 0 20 20" stroke="currentColor" fill="none" stroke-width="1.8" aria-hidden="true"><circle cx="8" cy="8" r="6"/><path d="m13 13 5 5"/></svg>
+            <input type="text" role="combobox" aria-autocomplete="list" aria-expanded="true" aria-controls="${lb}" aria-label="搜索${o.label}" placeholder="搜索${o.label}" autocomplete="off" id="${sid}">
+            <button type="button" class="fk-erase" aria-label="清空搜索" hidden><svg width="14" height="14" viewBox="0 0 16 16" stroke="currentColor" stroke-width="1.6" fill="none" aria-hidden="true"><path d="m3 3 10 10M3 13 13 3"/></svg></button>
+          </div>
           <button type="button" class="fk-opt fk-all" role="checkbox" aria-checked="false"><i class="fk-box" aria-hidden="true"></i>全选<span class="num" data-k="all-n"></span></button>
           <div class="fk-div"></div>
           <div class="fk-list" role="listbox" id="${lb}" aria-multiselectable="true" aria-label="${o.label}"></div>
           <div class="fk-empty-row" hidden>没有匹配的${o.label}</div>
-          <div class="fk-foot"><span data-k="count"></span><span class="fk-row"><button type="button" class="fk-btn" data-k="clear">清空</button><button type="button" class="fk-btn primary" data-k="done">完成</button></span></div>
+          <div class="fk-foot"><span data-k="count"></span><span class="fk-row"><button type="button" class="fk-btn" data-k="clear" aria-label="清空已选${o.label}">清空</button><button type="button" class="fk-btn primary" data-k="done">完成</button></span></div>
         </div>`;
       const trig=anchor.querySelector('.fk-field'),pane=anchor.querySelector('.fk-pop'),input=pane.querySelector('input'),list=pane.querySelector('.fk-list'),all=pane.querySelector('.fk-all');
+      const erase=pane.querySelector('.fk-erase');
       let sel=new Set(o.value||[]),active=-1,order=o.options.map(x=>x.id),shown=[];
       const optById=id=>o.options.find(x=>x.id===id);
       function summary(){const ids=o.options.filter(x=>sel.has(x.id)).map(x=>x.name);return !ids.length?'全部':ids.length===1?ids[0]:`${ids[0]} +${ids.length-1}`;}
       function paintTrigger(){trig.querySelector('b').textContent=summary();trig.setAttribute('aria-label',`${o.label}${summary()}，${sel.size?[...sel].map(id=>optById(id).name).join('、'):'全部'}，已选 ${sel.size} / ${o.options.length}`);}
       function renderList(){const qv=input.value.trim();shown=order.filter(id=>!qv||optById(id).name.includes(qv));
         list.innerHTML=shown.map((id,i)=>{const x=optById(id);return `<div class="fk-opt" role="option" id="${lb}-${id}" data-id="${id}" aria-selected="${sel.has(id)}"><i class="fk-box${sel.has(id)?' on':''}" aria-hidden="true"></i>${x.name}${x.meta?`<span class="num">${x.meta()}</span>`:''}</div>`;}).join('');
-        pane.querySelector('.fk-empty-row').hidden=shown.length>0;if(active>=shown.length)active=shown.length-1;paintActive();paintAll();}
-      function paintActive(){list.querySelectorAll('.fk-opt').forEach((el,i)=>el.classList.toggle('active',i===active));const el=list.children[active];
-        if(el){input.setAttribute('aria-activedescendant',el.id);el.scrollIntoView({block:'nearest'});}else input.removeAttribute('aria-activedescendant');}
+        pane.querySelector('.fk-empty-row').hidden=shown.length>0;
+        erase.hidden=!input.value;
+        active=shown.length?0:-1;
+        paintActive();paintAll();
+      }
+      function paintActive(){
+        list.querySelectorAll('.fk-opt').forEach((el,i)=>el.classList.toggle('active',i===active));
+        const el=list.children[active];
+        if(!el){input.removeAttribute('aria-activedescendant');return;}
+        input.setAttribute('aria-activedescendant',el.id);
+        // Scroll only the list. Moving the entire page here can hide the
+        // field above the keyboard when the query changes or PageDown is used.
+        const item=el.getBoundingClientRect(),bounds=list.getBoundingClientRect();
+        if(item.top<bounds.top)list.scrollTop+=item.top-bounds.top;
+        else if(item.bottom>bounds.bottom)list.scrollTop+=item.bottom-bounds.bottom;
+      }
       function paintAll(){const n=sel.size,t=o.options.length;all.setAttribute('aria-checked',n===0?'false':n===t?'true':'mixed');all.querySelector('.fk-box').className='fk-box'+(n===t?' on':n?' part':'');
         pane.querySelector('[data-k="all-n"]').textContent=`${t}`;pane.querySelector('[data-k="count"]').textContent=`已选 ${n} / ${t}`;}
       function commit(src){paintTrigger();paintAll();list.querySelectorAll('.fk-opt').forEach(el=>{const v=sel.has(el.dataset.id);el.setAttribute('aria-selected',String(v));el.querySelector('.fk-box').classList.toggle('on',v);});o.onChange&&o.onChange([...sel],src);}
       function flip(id){sel.has(id)?sel.delete(id):sel.add(id);commit('toggle');}
-      const P_=pop(trig,pane,{onOpen(){order=[...o.options.filter(x=>sel.has(x.id)),...o.options.filter(x=>!sel.has(x.id))].map(x=>x.id);input.value='';active=0;renderList();input.focus();}});
+      const P_=pop(trig,pane,{onOpen(){order=[...o.options.filter(x=>sel.has(x.id)),...o.options.filter(x=>!sel.has(x.id))].map(x=>x.id);input.value='';renderList();input.focus();}});
       trig.addEventListener('click',()=>P_.toggle());
       trig.addEventListener('keydown',e=>{if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();e.stopPropagation();P_.open();}});
-      input.addEventListener('input',()=>{active=shown.length?0:-1;renderList();});
-      input.addEventListener('keydown',e=>{const n=shown.length;
+      const editing=ChartKit.searchEvents(input,renderList);
+      function clearSearch(){input.value='';renderList();input.focus();}
+      erase.addEventListener('pointerdown',e=>e.preventDefault());
+      erase.addEventListener('click',clearSearch);
+      input.addEventListener('keydown',e=>{
+        if(editing(e)){e.stopPropagation();return;}
+        const n=shown.length;
         if(e.key==='ArrowDown'){e.preventDefault();e.stopPropagation();active=Math.min(n-1,active+1);paintActive();}
         else if(e.key==='ArrowUp'){e.preventDefault();e.stopPropagation();active=Math.max(0,active-1);paintActive();}
         else if(e.key==='PageUp'||e.key==='PageDown'){e.preventDefault();e.stopPropagation();active=e.key==='PageUp'?0:n-1;paintActive();}
         else if(e.key==='Enter'){e.preventDefault();e.stopPropagation();if(shown[active])flip(shown[active]);}
-        else if(e.key==='Escape'&&input.value){e.preventDefault();e.stopPropagation();input.value='';renderList();}
+        else if(e.key==='Escape'&&input.value){e.preventDefault();e.stopPropagation();clearSearch();}
         else if((e.key==='a'||e.key==='A')&&(e.ctrlKey||e.metaKey)&&!input.value){e.preventDefault();e.stopPropagation();sel=new Set(o.options.map(x=>x.id));commit('all');}});
       list.addEventListener('pointerdown',e=>e.preventDefault());
       list.addEventListener('click',e=>{const el=e.target.closest('.fk-opt');if(!el)return;active=[...list.children].indexOf(el);paintActive();flip(el.dataset.id);input.focus();});
@@ -182,16 +247,62 @@
       function wire(){tabs.forEach((t,i)=>{t.setAttribute('role','tab');if(!t.id)t.id=nid('tab');const p=panels[i];if(!p.id)p.id=nid('tp');
         t.setAttribute('aria-controls',p.id);p.setAttribute('role','tabpanel');p.setAttribute('aria-labelledby',t.id);
         if(!p.querySelector(FOCUSABLE))p.tabIndex=0;else p.removeAttribute('tabindex');});list.setAttribute('aria-orientation',orient);}
-      function moveInk(anim=true){if(!ink||idx<0||!tabs[idx])return;const t=tabs[idx];ink.style.transition=anim&&!reduced()?'':'none';
-        if(orient==='vertical'){ink.style.width='';ink.style.transform=`translateY(${t.offsetTop}px)`;ink.style.height=t.offsetHeight+'px';}
-        else{ink.style.height='';ink.style.transform=`translateX(${t.offsetLeft}px)`;ink.style.width=t.offsetWidth+'px';}
-        if(!anim||reduced())requestAnimationFrame(()=>{ink.style.transition='';});}
+      const rail=o.scroller||list;
+      let animateInk=false,manualFocus=null;
+      function edges(left,max){
+        if(!o.edgeGap)return;
+        const before=left>2,after=left<max-2;
+        rail.classList.toggle('fade-l',before);
+        rail.classList.toggle('fade-r',after);
+        o.onEdges?.(before,after);
+      }
+      if(o.edgeGap)rail.addEventListener('scroll',()=>{
+        edges(rail.scrollLeft,rail.scrollWidth-rail.clientWidth);
+      },{passive:true});
+      function measureTabs(){
+        const tab=tabs[idx];
+        if(!tab?.isConnected||!rail.clientWidth)return;
+        const vertical=orient==='vertical';
+        const offset=vertical?tab.offsetTop:tab.offsetLeft;
+        const size=vertical?tab.offsetHeight:tab.offsetWidth;
+        const animate=animateInk&&!reduced();
+        let scroll=null;
+        // Restore links and history inside the strip, never by scrolling the
+        // page. A dynamic tab includes its close button. Keep text outside
+        // the faded edges of an overflow strip.
+        const room=rail.clientWidth,limit=rail.scrollWidth-room,start=rail.scrollLeft;
+        if(!vertical&&limit>1){
+          const focus=manualFocus&&manualFocus===document.activeElement?manualFocus:tab;
+          const item=(focus.closest('.tk-item')||focus).getBoundingClientRect();
+          const left=item.left-rail.getBoundingClientRect().left-rail.clientLeft;
+          const gap=Math.min(o.edgeGap||0,Math.max(0,(room-item.width)/2));
+          const delta=left<gap?left-gap:Math.max(0,left+item.width+gap-room);
+          const target=ChartKit.clamp(start+delta,0,limit);
+          if(Math.abs(start-target)>.5)scroll=target;
+        }
+        return ()=>{
+          if(scroll!==null)rail.scrollTo({left:scroll,behavior:'instant'});
+          edges(scroll??start,limit);
+          if(!ink)return;
+          ink.style.transition=animate?'':'none';
+          ink.style.transform=(vertical?'translateY(':'translateX(')+offset+'px)';
+          ink.style.width=vertical?'':size+'px';
+          ink.style.height=vertical?size+'px':'';
+          if(!animate)requestAnimationFrame(()=>{ink.style.transition='';});
+        };
+      }
+      function moveInk(anim=true){
+        animateInk=anim;
+        ChartKit.arrange(measureTabs);
+      }
       function select(i,{focus=false,source='api',silent=false}={}){
         if(!tabs.length)return;i=Math.max(0,Math.min(tabs.length-1,i));const prev=idx,changed=i!==idx;idx=i;
         if(changed&&prev>=0)list.closest('.chart-host')?.dispatchEvent(new Event('metric-hide'));
         tabs.forEach((t,j)=>{const on=j===i;t.setAttribute('aria-selected',String(on));t.tabIndex=on?0:-1;t.classList.toggle('on',on);panels[j].hidden=!on;});
         if(changed&&prev>=0&&!reduced()){panels[i].classList.remove('tk-enter');void panels[i].offsetWidth;panels[i].classList.add('tk-enter');}
-        moveInk(prev>=0);if(focus)tabs[i].focus();if(['key','click','menu'].includes(source))tabs[i].scrollIntoView({block:'nearest',inline:'nearest'});
+        manualFocus=null;
+        if(focus)tabs[i].focus();
+        moveInk(prev>=0);
         if(changed&&o.hashKey&&!silent&&source!=='hash')Hash.set(o.hashKey,o.ids?o.ids(i):i,{push:true});
         if(changed&&o.onSelect&&source!=='init')o.onSelect(i,prev,source);}
       function isVert(){return list.getAttribute('aria-orientation')==='vertical';}
@@ -201,9 +312,11 @@
         else if((e.key==='Enter'||e.key===' ')&&activation==='manual'){e.preventDefault();e.stopPropagation();select(i,{source:'key'});return;}
         else{if(o.onKey)o.onKey(e,i);return;}
         e.preventDefault();e.stopPropagation();j=(j+tabs.length)%tabs.length;
-        if(activation==='auto')select(j,{focus:true,source:'key'});else{tabs[j].focus();tabs[j].scrollIntoView({block:'nearest',inline:'nearest'});}});
+        if(activation==='auto')select(j,{focus:true,source:'key'});else{manualFocus=tabs[j];manualFocus.focus();moveInk(false);}});
       list.addEventListener('click',e=>{const t=e.target.closest('[role="tab"]');if(!t||!list.contains(t))return;select(tabs.indexOf(t),{source:'click'});});
-      new ResizeObserver(()=>moveInk(false)).observe(list);
+      const sizes=new ResizeObserver(()=>moveInk(false));
+      sizes.observe(list);
+      if(rail!==list)sizes.observe(rail);
       wire();
       let start=o.selected||0;if(o.hashKey){const h=Hash.get(o.hashKey);if(h!==undefined){const j=o.fromHash?o.fromHash(h):-1;if(j>=0)start=j;}
         Hash.on(o.hashKey,v=>{const j=v===undefined?-1:o.fromHash(v);select(j>=0?j:o.selected||0,{source:'hash'});});}
@@ -241,9 +354,9 @@
       button.setAttribute('aria-disabled',String(off));
       button.tabIndex=off?-1:0;
     }
-    function sync(){
+    function sync(left){
       if(nav.hidden)return;
-      const x=Math.max(0,Math.min(max,wrap.scrollLeft)),end=x>=max-1;
+      const x=Math.max(0,Math.min(max,left)),end=x>=max-1;
       const first=columns.findIndex(col=>col.left>=x-1);
       const from=first<0?columns.length-1:first;
       let last=columns.length-1;
@@ -261,23 +374,22 @@
       wrap.classList.toggle('more-right',!end);
       wrap.classList.toggle('more-left',x>1);
     }
-    function fit(){
+    function fit(){ChartKit.arrange(measureTable);}
+    function measureTable(){
+      if(!wrap.isConnected)return;
       const width=wrap.clientWidth;
       max=wrap.scrollWidth-width;
       const row=table.querySelector('tbody tr:not([hidden])');
       const cells=row?[...row.querySelectorAll('td:not(.tb-sel)')]:[];
       const scrolls=cells.length>0&&width>0&&max>1;
-      nav.hidden=!scrolls;
-      wrap.classList.toggle('scrolls',scrolls);
-      if(!scrolls){
+      if(!scrolls)return ()=>{
+        nav.hidden=true;
         wrap.removeAttribute('tabindex');wrap.removeAttribute('role');wrap.removeAttribute('aria-labelledby');
-        wrap.classList.remove('more-left','more-right');
+        wrap.classList.remove('scrolls','more-left','more-right');
         wrap.style.removeProperty('scroll-padding-inline-start');
         wrap.style.removeProperty('--tb-mask');
-        return;
-      }
-      wrap.setAttribute('tabindex','0');wrap.setAttribute('role','region');wrap.setAttribute('aria-labelledby',captionId);
-      const origin=cells[0].getBoundingClientRect().left;
+      };
+      const left=wrap.scrollLeft,origin=cells[0].getBoundingClientRect().left;
       pinned=origin-table.getBoundingClientRect().left;
       room=width-pinned;
       columns=cells.map(cell=>{
@@ -291,8 +403,13 @@
         if(col.right>start+room+1&&col.left>start+1)stops.push(Math.min(max,col.left));
       }
       if(stops[stops.length-1]<max-1)stops.push(max);
-      wrap.style.scrollPaddingInlineStart=(pinned+8)+'px';
-      sync();
+      return ()=>{
+        nav.hidden=false;
+        wrap.classList.add('scrolls');
+        wrap.setAttribute('tabindex','0');wrap.setAttribute('role','region');wrap.setAttribute('aria-labelledby',captionId);
+        wrap.style.scrollPaddingInlineStart=(pinned+8)+'px';
+        sync(left);
+      };
     }
     function turn(forward){
       if(nav.hidden)return;
@@ -302,7 +419,7 @@
     }
     prev.addEventListener('click',()=>turn(false));
     next.addEventListener('click',()=>turn(true));
-    wrap.addEventListener('scroll',sync,{passive:true});
+    wrap.addEventListener('scroll',()=>sync(wrap.scrollLeft),{passive:true});
     wrap.addEventListener('focusin',e=>{
       // A browser can consider a partly visible sort button to be in view
       // even when it is behind the sticky row heading. Align the full column.
@@ -360,10 +477,11 @@
       if(o.colgroup!==false&&groups.length){const cg=[];if(action==='select')cg.push('<colgroup><col class="c-sel"></colgroup>');let i=0;while(i<cols.length){const g=gOf(cols[i]);if(g){cg.push(`<colgroup span="${g.cols.length}" class="g-${g.tone||'a'}"></colgroup>`);i+=g.cols.length;}else{cg.push('<colgroup><col></colgroup>');i++;}}table.insertAdjacentHTML('afterbegin',cg.join('').replace(/^/,''));table.insertBefore(table.querySelector('caption'),table.firstChild);}
       const hid=c=>`${cap}-${c.id}`,gid=g=>`${cap}-g-${g.id}`;
       // ---- header (one row, or two rows with real colspan groups; decision D6) ----
+      const sortName=c=>gOf(c)?c.label+'（'+gOf(c).label+'）':c.label;
       function headCell(c,extra=''){const sorted=sort.by===c.id&&sort.dir;
-        const inner=c.sortable?`<button type="button" class="tb-sort" data-col="${c.id}">${c.label}<i aria-hidden="true">${ARROW[sorted?sort.dir:'none']}</i></button>`:c.label;
+        const inner=c.sortable?`<button type="button" class="tb-sort" data-col="${c.id}" aria-label="${esc(sortName(c))}，排序">${c.label}<i aria-hidden="true">${ARROW[sorted?sort.dir:'none']}</i></button>`:c.label;
         return `<th scope="col" id="${hid(c)}" class="${[c.num?'num':'',c.type==='bar'?'barcol':'',c.cls||'',gOf(c)?'g g-'+(gOf(c).tone||'a'):'',sorted?'sorted':''].join(' ').trim()}"${sorted?` aria-sort="${sort.dir}"`:''}${extra}>${inner}</th>`;}
-      function renderHead(){table.dataset.action=action;const two=groups.length>0,selTh=action==='select'?`<th scope="col" class="tb-sel"${two?' rowspan="2"':''}><input type="checkbox" data-k="all" aria-label="全选当前 ${rows.length} 行"></th>`:'';
+      function renderHead(){table.dataset.action=action;const two=groups.length>0,selTh=action==='select'?`<th scope="col" class="tb-sel"${two?' rowspan="2"':''}><label><input type="checkbox" data-k="all" aria-label="全选当前 ${rows.length} 行"></label></th>`:'';
         if(!two){thead.innerHTML=`<tr>${selTh}${cols.map(c=>headCell(c)).join('')}</tr>`;}
         else{let r1='',r2='',i=0;while(i<cols.length){const c=cols[i],g=gOf(c);if(!g){r1+=headCell(c,' rowspan="2"');i++;continue;}
             r1+=`<th scope="colgroup" colspan="${g.cols.length}" id="${gid(g)}" class="gh g-${g.tone||'a'}">${g.label}</th>`;g.cols.forEach(id=>{r2+=headCell(cols.find(x=>x.id===id));});i+=g.cols.length;}
@@ -372,7 +490,7 @@
         const all=thead.querySelector('[data-k="all"]');if(all){all.addEventListener('change',()=>{const keys=rows.map(o.key);if(sel.size===keys.length)sel.clear();else sel=new Set(keys);paintSel();saySel();o.onSelect&&o.onSelect([...sel]);});}
         paintSel();}
       function cycle(id){const next=sort.by!==id||!sort.dir?'descending':sort.dir==='descending'?'ascending':null;sort={by:next?id:null,dir:next};page=0;
-        renderHead();renderRows(true);const c=cols.find(x=>x.id===id);say(root,next?`已按${c.label}${next==='descending'?'降序':'升序'}排列`:'已恢复默认顺序');thead.querySelector(`[data-col="${id}"]`)?.focus();o.onSort&&o.onSort({...sort});}
+        renderHead();renderRows(true);const c=cols.find(x=>x.id===id);say(root,next?`已按${sortName(c)}${next==='descending'?'降序':'升序'}排列`:'已恢复默认顺序');thead.querySelector(`[data-col="${id}"]`)?.focus();o.onSort&&o.onSort({...sort});}
       // ---- values: additive columns are apportioned over the full row set so rows add up to the total (decision: 合计由行派生) ----
       let disp=new Map();
       function computeDisplay(){disp=new Map();cols.forEach(c=>{if(!c.sum)return;const step=c.step||(c.type==='count'?1:.1);const vals=apportion(rows.map(r=>c.value(r)||0),step);rows.forEach((r,i)=>{if(!disp.has(o.key(r)))disp.set(o.key(r),{});disp.get(o.key(r))[c.id]=vals[i];});});}
