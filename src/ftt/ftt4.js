@@ -91,7 +91,7 @@
 
   /* ---------- T02 · pill tabs inside a card + a segmented parameter (two levels max, D5) ---------- */
   ChartDemos.tab_pill=(root,C)=>{
-    const IDS=['channel','region','segment'],NAMES=['渠道','区域','客群'],KEY='t02';let metric='rev';
+    const IDS=['channel','region','segment'],NAMES=['渠道','区域','客群'],KEY='t02';let metric='rev',readings;
     root.classList.add('ftt-host');
     root.innerHTML=`${bar('PILL TABS','卡内页签',seg('指标',[['rev','营收'],['ord','订单']],'rev'))}
       <div><div class="tk-pills" data-k="list">${NAMES.map((n,i)=>`<button type="button" class="tk-tab" data-id="${IDS[i]}">${n}</button>`).join('')}</div></div>
@@ -101,6 +101,9 @@
     const setSeg=segWire(root.querySelector('.ftt-bar'),m=>{metric=m;render();say(root,m==='rev'?'按营收':'按订单');});
     function render(){const f=metric==='rev'?W:N,u=metric==='rev'?'万元':'单';
       const c=q({},'channel'),r=q({},'region'),cb=qBase({},'channel'),rb=qBase({},'region'),sg=SEG.map(s=>({id:s.id,name:s.name,cur:q({segs:[s.id]}),base:qBase({segs:[s.id]})})),t=q({}),tb=qBase({});
+      // Keep the chart and its readout on the same aggregates. Looking up
+      // an existing bar must not query the full cube during a pointer sweep.
+      readings={channel:c,region:r,segment:new Map(sg.map(s=>[s.id,s.cur])),total:t};
       const data={channel:CH.map(x=>({id:x.id,name:x.name,v:c.get(x.id)[metric],b:cb.get(x.id)[metric]})),region:REG.map(x=>({id:x.id,name:x.name,v:r.get(x.id)[metric],b:rb.get(x.id)[metric]})).sort((a,b)=>b.v-a.v),segment:sg.map(x=>({id:x.id,name:x.name,v:x.cur[metric],b:x.base[metric]}))};
       IDS.forEach((id,i)=>{hbars(qk(root,'b-'+id),data[id],{fmt:v=>f(v),target:true,extra:it=>deltaHTML(dlt(it.v,it.b)),label:it=>`${it.name} ${f(it.v)} ${u}，环比同期 ${dlt(it.v,it.b).text}`});
         qk(root,'s-'+id).innerHTML=`<span class="v">${f(t[metric])}</span><span class="u">${u}</span><span class="u">· ${data[id].length} 个${NAMES[i]} · 9/1–${md(AsOf.key())} · 环比同期</span>${deltaHTML(dlt(t[metric],tb[metric]))}`;
@@ -109,7 +112,9 @@
         qk(root,'m-'+id).innerHTML=mixBars(raw,t,[metric],{channel:'c',region:'r',segment:'s'}[id]);});}
     AsOf.on(render);
     root.inspector={targets:[],lookup:el=>{if(el.classList.contains('seg'))return {el,read:()=>segRead(el)};if(!el.classList.contains('fk-hbar'))return null;const pid=el.closest('[data-p]').dataset.p,id=el.dataset.id;
-      const v=pid==='channel'?q({channels:[id]}):pid==='region'?q({regions:[id]}):q({segs:[id]}),t=q({});return {el,read:()=>({title:`${el.querySelector('.n').textContent} · 本月`,rows:[['营收',text(v.rev,'amount')],['订单',N(v.ord)+' 单'],['客单价',nf(Math.round(aov(v.rev,v.ord)))+' 元'],['营收占比',P(v.rev/t.rev)]],foot:'分段控件只换指标，不换内容区'})};},placeholder:'轻点任一条形查看读数'};
+      const v=readings[pid]?.get(id),t=readings.total;
+      if(!v)return null;
+      return {el,read:()=>({title:`${el.querySelector('.n').textContent} · 本月`,rows:[['营收',text(v.rev,'amount')],['订单',N(v.ord)+' 单'],['客单价',nf(Math.round(aov(v.rev,v.ord)))+' 元'],['营收占比',P(v.rev/t.rev)]],foot:'分段控件只换指标，不换内容区'})};},placeholder:'轻点任一条形查看读数'};
     function reset(){TK2.select(0,{silent:true});metric='rev';setSeg('rev');Hash.set(KEY,null,{push:false});render();}
     if(Hash.get(KEY))touched(root);render();
     return {reset};

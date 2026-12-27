@@ -60,10 +60,24 @@
       set(g.gap,{x1:ex,x2:ex,y1:y(paceAt(today)),y2:ey,opacity:focus==='behind'?1:0});set(g.gapT,{x:ex+8,y:(y(paceAt(today))+ey)/2+4,opacity:focus==='behind'?1:0});g.gapT.textContent=K.MINUS+nf(behind,1);
       g.line.setAttribute('stroke-width',focus==='rate'?3:2.2);
       [[0,'9/1'],[today,'9/22'],[N,'9/30']].forEach(([dd,t],i)=>{set(g.xs[i],{x:C.clamp(x(dd),12,W-12),y:H-6,'text-anchor':i===0?'start':i===2?'end':'middle'});g.xs[i].textContent=t;});
+      set(g.hl,{y1:TOP-4,y2:H-BOT});
       mark();
     }
     // Hover only moves the guide and the hollow dot; the chart is redrawn on resize, focus and entrance.
-    function mark(){if(!W){draw();return;}if(hover>=0){const hx=x(hover+1),hy=y(CUM[hover]);set(g.hl,{x1:hx,x2:hx,y1:TOP-4,y2:H-BOT,visibility:'visible'});set(g.hd,{cx:hx,cy:hy,visibility:'visible'});}else{g.hl.setAttribute('visibility','hidden');g.hd.setAttribute('visibility','hidden');}}
+    let visible=false;
+    function mark(){
+      if(!W){draw();return;}
+      if(hover>=0){
+        const hx=x(hover+1),hy=y(CUM[hover]);
+        g.hl.setAttribute('x1',hx);g.hl.setAttribute('x2',hx);
+        g.hd.setAttribute('cx',hx);g.hd.setAttribute('cy',hy);
+      }
+      if(visible!==(hover>=0)){
+        visible=hover>=0;
+        const state=visible?'visible':'hidden';
+        g.hl.setAttribute('visibility',state);g.hd.setAttribute('visibility',state);
+      }
+    }
     new ResizeObserver(draw).observe(svg);
     const rowsEl=[...root.querySelectorAll('.kpi-list .kpi-row')];
     function setFocus(p){focus=p;rowsEl.forEach(r=>r.classList.toggle('on',r.dataset.part===p));draw();}
@@ -78,8 +92,14 @@
     targets.push({el:q(root,'info'),read:()=>({title:'本月营收 · 口径',rows:[['统计区间',S.span],['更新于',A.updated]],foot:'口径：'+MET.rev.note})});
     targets.push({el:q(root,'c1'),read:()=>({title:'本月营收 · '+B.mom.label,rows:[['本期',U(M.rev)],['基期 '+B.mom.span,U(B.mom.rev)],['变化',d1.text+' · '+d1.verdict]]})});
     targets.push({el:q(root,'c2'),read:()=>({title:'本月营收 · 同比',rows:[['本期',U(M.rev)],['基期 '+B.yoyM.span,U(B.yoyM.rev)],['变化',d2.text+' · '+d2.verdict]]})});
+    // These 22 cumulative values are fixed for the example. Changing
+    // the highlighted measure only moves the marks, not the source series.
+    const daily=Array.from({length:today},(_,i)=>{
+      const pace=paceAt(i+1),diff=CUM[i]-pace;
+      return {title:DAYS[i]+' · 累计',rows:[['累计营收',U(CUM[i]),'var(--s-blue)'],['目标节奏',U(pace),'var(--st-bad)'],['较节奏',(diff>=0?'+':K.MINUS)+U(Math.abs(diff))]],foot:`当日 ${U(DY.rev[i])}；主数值始终是本月累计`};
+    });
     root.inspector={targets,probe:{svg,get min(){return x(1);},get max(){return x(today);},top:0,get bottom(){return H;},guide:false,count:()=>today,
-      read:i=>({title:DAYS[i]+' · 累计',rows:[['累计营收',U(CUM[i]),'var(--s-blue)'],['目标节奏',U(paceAt(i+1)),'var(--st-bad)'],['较节奏',(CUM[i]-paceAt(i+1)>=0?'+':K.MINUS)+U(Math.abs(CUM[i]-paceAt(i+1)))]],foot:`当日 ${U(DY.rev[i])}；主数值始终是本月累计`}),
+      read:i=>daily[i],
       hover:i=>{hover=i;mark();}},placeholder:'轻点曲线或右侧指标查看读数'};
     function reset(){setFocus(null);hover=-1;count(C,key,[{el:q(root,'num'),to:M.rev,format:v=>fmt(v,'amount').num}],800);C.animate(key+'-line',1100,t=>{entrance=t;draw();});}
     reset();return {reset};

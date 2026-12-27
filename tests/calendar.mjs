@@ -35,6 +35,34 @@ try {
           if(sum!==footer||sum!==Math.round(value*10))issues.push([id,col,value,sum,footer]);
         }
       }
+      // T02 uses the aggregates already drawn in the card. Independently
+      // query each channel, region and segment at every reporting date.
+      const pills=document.querySelector('#tab_pill .chart-host');
+      const group={channel:'channels',region:'regions',segment:'segs'};
+      const K=window.KpiKit;
+      for(const metric of ['rev','ord']){
+        pills.querySelector('.ftt-bar [data-choice='+metric+']').click();
+        const bars=pills.querySelectorAll('[data-p] .fk-hbar');
+        if(bars.length!==11)issues.push(['T02 count',metric,bars.length]);
+        for(const bar of bars){
+          const groupKey=group[bar.closest('[data-p]').dataset.p];
+          const id=bar.dataset.id;
+          const data=window.FilterData.q({[groupKey]:[id]});
+          const displayed=bar.querySelector('.v').textContent;
+          const wanted=metric==='rev'?K.fmt(data.rev,'amount',{scale:'万',short:true}).num:K.nf(Math.round(data.ord));
+          const reading=pills.inspector.lookup(bar)?.read();
+          const values=reading?.rows.map(row=>row[1]);
+          const expected=[
+            K.text(data.rev,'amount'),
+            K.nf(Math.round(data.ord))+' 单',
+            K.nf(Math.round(data.rev*10000/data.ord))+' 元',
+            K.fmt(data.rev/rev,'rate',{d:1}).num
+          ];
+          if(displayed!==wanted||JSON.stringify(values)!==JSON.stringify(expected)){
+            issues.push(['T02',metric,groupKey,id,displayed,wanted,values,expected]);
+          }
+        }
+      }
       const label=document.querySelector('.kpi-marker-label');
       const rect=label.getBoundingClientRect(),box=label.closest('.kpi-card').getBoundingClientRect();
       if(rect.left<box.left||rect.right>box.right)issues.push(['K04 marker',rect.left,rect.right]);

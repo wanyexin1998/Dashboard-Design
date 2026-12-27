@@ -20,6 +20,7 @@
 @media(max-width:380px){.topbar-inner{padding:0 16px;gap:12px}.brand{font-size:17px;white-space:nowrap}.nav{gap:12px;font-size:10px}.nav a{white-space:nowrap}h1{font-size:27px}.collection-meta{font-size:8px;letter-spacing:.6px}.status-pill{font-size:8px;white-space:nowrap}.chart-host{height:280px}.chart-head{height:52px}.caption-row{align-items:flex-start}.caption-title{line-height:1.6}.card-title span{display:none}}
 
 /* The target line has no rectangular focus outline. Keyboard focus stays on its handle. */
+.goal-svg .goal-control>*{touch-action:none;-webkit-user-select:none;user-select:none}
 .goal-svg .goal-control:focus,.goal-svg .goal-control:focus-visible{outline:none}
 .goal-svg .goal-control.keyboard-focus:focus-visible>circle{stroke:var(--s-gold-text);stroke-width:3}
 .extended-chart .chart-head{height:52px}.extended-chart .chart-svg{max-height:205px}.ext-metric{height:32px;display:flex;align-items:baseline;gap:7px;padding-top:3px}.ext-metric b{font-size:28px;font-weight:600;line-height:1;letter-spacing:-.7px}.ext-metric span{font-size:11px;color:var(--c-text-3);line-height:1.5}.ext-note{font-size:11px;color:var(--c-text-3);line-height:1.6;min-height:17px;margin-top:5px}.ext-action{cursor:pointer}.ext-action:focus{outline:none}.ext-action:focus-visible>circle:not([fill="transparent"]),.ext-action:focus-visible>rect:not([fill="transparent"]){stroke:var(--c-focus)!important;stroke-width:2}.ext-legend{display:flex;justify-content:center;gap:17px;margin:4px 0 0}.ext-legend button{font-size:11px;color:var(--c-text-2);background:transparent;display:flex;align-items:center;gap:5px;padding:2px 4px}.ext-legend i{width:8px;height:8px;border-radius:2px;background:var(--series)}.ext-legend button[aria-pressed=false]{opacity:.4;text-decoration:line-through}.extended-chart svg{overflow:visible}.extended-chart .eyebrow{font-size:9px;letter-spacing:1.1px}
@@ -140,6 +141,53 @@ window.ChartKit = (() => {
   function setReduced(value){manualReduce=Boolean(value);document.documentElement.classList.toggle('reduce-motion',manualReduce);if(manualReduce){for(const job of jobs.values()){cancelAnimationFrame(job.id);job.finish();}jobs.clear();}}
   function arc(cx,cy,r,start,end){const p=a=>[cx+r*Math.sin(a*Math.PI/180),cy-r*Math.cos(a*Math.PI/180)];const a=p(start),b=p(end);return `M ${a[0]} ${a[1]} A ${r} ${r} 0 ${Math.abs(end-start)>180?1:0} ${end>=start?1:0} ${b[0]} ${b[1]}`;}
   function onKey(el,fn){el.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();fn(e);}});}
+  // A sweep usually stays in one coordinate system. Share inverse matrices
+  // across the control and its inspector until the page can have moved.
+  let layout=0;
+  const invalidate=()=>{layout++;};
+  const observe=new ResizeObserver(invalidate);
+  const matrices=new WeakMap();
+  for(const event of ['resize','scroll','click','pointerdown','keydown']){
+    addEventListener(event,invalidate,{capture:true,passive:true});
+  }
+  function trackLayout(node){if(node)observe.observe(node);}
+  function localPoint(svg,e){
+    let cached=matrices.get(svg);
+    if(cached?.layout!==layout){
+      const matrix=svg.getScreenCTM();
+      if(!matrix)return null;
+      cached={layout,inverse:matrix.inverse()};
+      matrices.set(svg,cached);
+    }
+    const m=cached.inverse;
+    return {x:m.a*e.clientX+m.c*e.clientY+m.e,y:m.b*e.clientX+m.d*e.clientY+m.f};
+  }
+  // A gesture has one owner. Other fingers, context clicks and lost
+  // captures must not change a value or leave a control in its drag state.
+  const primaryAction=e=>e.button===0&&(e.pointerType!=='touch'||e.isPrimary);
+  function onDrag(el,{start,move,end}){
+    let owner=null;
+    function stop(event,cancelled){
+      if(owner===null||(event&&event.pointerId!==owner))return;
+      const id=owner;
+      owner=null;
+      if(el.hasPointerCapture?.(id))el.releasePointerCapture(id);
+      end(event,cancelled);
+    }
+    const cancel=()=>stop(null,true);
+    el.addEventListener('pointerdown',e=>{
+      if(owner!==null||!primaryAction(e)||start(e)===false)return;
+      owner=e.pointerId;
+      try{el.setPointerCapture(owner);}catch(_){} // The element can leave the document on focus.
+    });
+    el.addEventListener('pointermove',e=>{if(e.pointerId===owner)move(e);});
+    el.addEventListener('pointerup',e=>stop(e,false));
+    el.addEventListener('pointercancel',e=>stop(e,true));
+    el.addEventListener('lostpointercapture',e=>{if(e.target===el)stop(e,true);});
+    el.addEventListener('keydown',e=>{if(e.key==='Escape')cancel();});
+    el.closest('.chart-host')?.addEventListener('metric-hide',cancel);
+    return {cancel,get active(){return owner!==null;}};
+  }
   // The last unpaired chart in a two-column view has space for its source values.
   // Keep the chart itself at its normal width so corresponding axes remain comparable.
   function detailTable(root,filter,title,columns){
@@ -158,6 +206,10 @@ window.ChartKit = (() => {
     // Keep cells and meters in place while dragging a goal. The table
     // stays readable without reconstructing rows for each pointer move.
     const views=[];
+    const updateNote=summary=>{
+      if(!note.firstChild)note.append(document.createTextNode(summary));
+      else if(note.firstChild.data!==summary)note.firstChild.data=summary;
+    };
     function makeRow(){
       const row=document.createElement('tr');
       const fields=columns.map((_,i)=>{
@@ -192,12 +244,12 @@ window.ChartKit = (() => {
             view.width=width;
           }
         });
-        if(note.textContent!==summary)note.textContent=summary;
+        updateNote(summary);
       },
       highlight(indices,summary,column=-1){
         Array.from(body.rows).forEach((row,i)=>row.classList.toggle('marked',indices.includes(i)));
         Array.from(head.cells).forEach((cell,i)=>cell.classList.toggle('marked',i===column));
-        if(summary)note.textContent=summary;
+        if(summary)updateNote(summary);
       }
     };
   }
@@ -206,7 +258,7 @@ window.ChartKit = (() => {
   // SVG text is drawn in viewBox units. Keep chart labels readable at the
   // actual drawing size, including the two-column tablet breakpoint.
   const labelFloor=scale=>scale>0?Math.min(18,10.5/scale):0;
-  return {s,paint,tone,animate,reduced,setReduced,arc,onKey,scope,finish,announce,updateSilently,detailTable,labelFloor,clamp:(n,a,b)=>Math.min(b,Math.max(a,n))};
+  return {s,paint,tone,animate,reduced,setReduced,arc,onKey,onDrag,primaryAction,trackLayout,localPoint,get layout(){return layout;},scope,finish,announce,updateSilently,detailTable,labelFloor,clamp:(n,a,b)=>Math.min(b,Math.max(a,n))};
 })();
 
 
@@ -562,7 +614,7 @@ window.ChartKit = (() => {
     const halo = C.s('circle', { r: 11, fill: COLORS.text, 'fill-opacity': .12, 'pointer-events': 'none' }, svg);
     const dot = C.s('circle', { r: 5, fill: COLORS.text, 'pointer-events': 'none' }, svg);
     const handle = C.s('rect', { width: 12, height: 4, rx: 2, y: 173, fill: COLORS.text, 'pointer-events': 'none' }, svg);
-    let minute = -1, dragging = false, lastState;
+    let minute = -1, lastState;
     function update(next) {
       const value=C.clamp(Math.round(next),0,480);
       if(minute===value)return;
@@ -584,20 +636,14 @@ window.ChartKit = (() => {
       svg.setAttribute('aria-valuetext', label + '，' + row.cn);
     }
     function pointer(e) {
-      const matrix = svg.getScreenCTM();
-      if (!matrix) return;
-      const inverse=matrix.inverse();
-      const x=inverse.a*e.clientX+inverse.c*e.clientY+inverse.e;
-      update((x - 82) / 382 * 480);
+      const p=C.localPoint(svg,e);
+      if(p)update((p.x-82)/382*480);
     }
-    svg.addEventListener('pointerdown', e => {
-      if (e.button !== 0) return;
-      dragging = true; svg.focus({ preventScroll: true }); svg.setPointerCapture(e.pointerId); pointer(e);
+    const gesture = C.onDrag(svg,{
+      start(e){svg.focus({preventScroll:true});pointer(e);},
+      move:pointer,
+      end(e,cancelled){if(!cancelled)pointer(e);}
     });
-    svg.addEventListener('pointermove', e => { if (dragging) pointer(e); });
-    svg.addEventListener('pointerup', e => { if (dragging) pointer(e); dragging = false; if (svg.hasPointerCapture(e.pointerId)) svg.releasePointerCapture(e.pointerId); });
-    svg.addEventListener('pointercancel', () => { dragging = false; });
-    svg.addEventListener('lostpointercapture', () => { dragging = false; });
     svg.addEventListener('keydown', e => {
       const step = e.shiftKey ? 15 : 1;
       if (['ArrowLeft', 'ArrowDown', 'ArrowRight', 'ArrowUp', 'Home', 'End', 'PageUp', 'PageDown'].includes(e.key)) {
@@ -606,9 +652,12 @@ window.ChartKit = (() => {
       }
     });
     const tipTime=m=>String(9+Math.floor(m/60)).padStart(2,'0')+':'+String(m%60).padStart(2,'0');
-    root.inspector={probe:{svg,min:82,max:464,top:25,bottom:180,count:()=>481,current:()=>minute,read:i=>{const b=blocks.find(b=>i>=b.start&&i<b.end)||blocks[blocks.length-1];return {title:tipTime(i),rows:[['状态',rows[b.state].cn,rows[b.state].color],['所属时段',tipTime(b.start)+'–'+tipTime(b.end)],['持续时间',b.duration+' 分钟']]};}}};
+    for(const b of blocks){
+      b.rows=Object.freeze([['状态',rows[b.state].cn,rows[b.state].color],['所属时段',tipTime(b.start)+'–'+tipTime(b.end)],['持续时间',b.duration+' 分钟']]);
+    }
+    root.inspector={probe:{svg,fixedPanel:true,min:82,max:464,top:25,bottom:180,count:()=>481,current:()=>minute,read:i=>{const b=blocks.find(b=>i>=b.start&&i<b.end)||blocks[blocks.length-1];return {title:tipTime(i),rows:b.rows};}}};
     update(434);
-    return { reset() { update(434); } };
+    return { reset() { gesture.cancel();update(434); } };
   };
 
   window.ChartDemos.range = function (root, C) {
@@ -670,7 +719,7 @@ ChartDemos.goal=function(root,C){
   root.innerHTML=`<div class="chart-head"><div><div class="eyebrow">GOAL · 达标天数</div><div class="metric"><span class="goal-count">5</span><span class="unit"> / 7 天</span></div></div><span class="mini-tag">目标可拖动</span></div><svg class="chart-svg goal-svg" viewBox="0 0 480 230" aria-label="一周步数和可调整目标线"></svg><div class="sr-only goal-live" aria-live="polite"></div>`;
   const svg=root.querySelector('svg'),count=root.querySelector('.goal-count'),live=root.querySelector('.goal-live');
   const data=[5400,7200,3800,8500,6100,9100,4400];const names=['周一','周二','周三','周四','周五','周六','周日'];
-  let goal=null,dragging=null;
+  let goal=null,dragging=null,reading;
   const detail=C.detailTable(root,'progress','一周步数对照',['日期','实际步数','距目标','达成率']);
   const number=new Intl.NumberFormat('zh-CN');
   const average=number.format(Math.round(data.reduce((a,b)=>a+b,0)/data.length));
@@ -685,6 +734,8 @@ ChartDemos.goal=function(root,C){
   C.s('line',{x1:18,y1:0,x2:332,y2:0,stroke:'var(--c-text)','stroke-width':1.6,'stroke-dasharray':'5 5'},lineGroup);
   C.s('rect',{x:324,y:-20,width:149,height:40,rx:20,fill:'var(--c-inverse)'},lineGroup);
   const label=C.s('text',{x:383,y:5.5,'text-anchor':'middle',fill:'var(--c-on-inverse)','font-size':14,'font-weight':700},lineGroup);
+  const labelText=document.createTextNode('');
+  label.append(labelText);
   C.s('circle',{cx:452,cy:0,r:14.5,fill:'var(--c-control)'},lineGroup);
   C.s('path',{d:'M 447 -3 L 452 -8 L 457 -3 M 447 3 L 452 8 L 457 3',fill:'none',stroke:'var(--c-text)','stroke-width':1.8,'stroke-linejoin':'round','stroke-linecap':'round'},lineGroup);
   // Entry changes bar heights. Dragging only changes the threshold and
@@ -702,11 +753,12 @@ ChartDemos.goal=function(root,C){
       goal=next;
       const n=data.filter(v=>v>=goal).length;
       const formatted=number.format(goal)+' 步';
-      if(count.textContent!==String(n))count.textContent=n;
+      if(count.firstChild.data!==String(n))count.firstChild.data=String(n);
+      reading={title:'每日目标',rows:Object.freeze([['目标步数',formatted],['达标天数',n+' / 7 天']])};
       lineGroup.setAttribute('transform',`translate(0 ${y(goal)})`);
       lineGroup.setAttribute('aria-valuenow',goal);
       lineGroup.setAttribute('aria-valuetext',`${goal} 步，${n} 天达标`);
-      label.textContent=formatted;
+      labelText.data=formatted;
       const rows=data.map((value,i)=>{
         const diff=value-goal;
         if(previous===null||(value>=previous)!==(diff>=0)){
@@ -718,31 +770,30 @@ ChartDemos.goal=function(root,C){
     }
     if(announce)(root.querySelector(':scope > [role=status]')||live).textContent=`目标 ${goal} 步，${count.textContent} 天达标。`;
   }
-  lineGroup.addEventListener('pointerdown',e=>{
-    if(dragging||e.button!==0)return;
-    const scale=svg.getScreenCTM()?.d;
-    if(!scale)return;
-    // Preserve the exact grab offset, even at the edge of the target.
-    dragging={pointerId:e.pointerId,y:e.clientY,goal,stepsPerPixel:10000/(158*scale)};
-    lineGroup.classList.remove('keyboard-focus');
-    lineGroup.setPointerCapture(e.pointerId);
-    lineGroup.focus({preventScroll:true});
-    e.preventDefault();
-  });
-  lineGroup.addEventListener('pointermove',e=>{
-    if(e.pointerId===dragging?.pointerId)setGoal(dragging.goal+(dragging.y-e.clientY)*dragging.stepsPerPixel);
-  });
-  function end(e){
-    if(e.pointerId!==dragging?.pointerId)return;
-    dragging=null;
-    if(lineGroup.hasPointerCapture(e.pointerId))lineGroup.releasePointerCapture(e.pointerId);
-    setGoal(goal,true);
+  function moveGoal(e){
+    setGoal(dragging.goal+(dragging.y-e.clientY)*dragging.stepsPerPixel);
   }
-  for(const event of ['pointerup','pointercancel','lostpointercapture'])lineGroup.addEventListener(event,end);
+  const gesture=C.onDrag(lineGroup,{
+    start(e){
+      const scale=svg.getScreenCTM()?.d;
+      if(!scale)return false;
+      // Preserve the exact grab offset, even at the edge of the handle.
+      dragging={y:e.clientY,goal,stepsPerPixel:10000/(158*scale)};
+      lineGroup.classList.remove('keyboard-focus');
+      lineGroup.focus({preventScroll:true});
+      e.preventDefault();
+    },
+    move:moveGoal,
+    end(e,cancelled){
+      if(!cancelled)moveGoal(e);
+      dragging=null;
+      if(!cancelled)setGoal(goal,true);
+    }
+  });
   lineGroup.addEventListener('keydown',e=>{lineGroup.classList.add('keyboard-focus');const delta={ArrowUp:100,ArrowDown:-100,ArrowRight:100,ArrowLeft:-100,PageUp:1000,PageDown:-1000}[e.key];if(delta!==undefined){e.preventDefault();setGoal(goal+delta,true);}else if(e.key==='Home'||e.key==='End'){e.preventDefault();setGoal(e.key==='Home'?2000:10000,true);}});
   lineGroup.addEventListener('focus',()=>lineGroup.classList.toggle('keyboard-focus',!dragging));
-  root.inspector={targets:[...bars.map((bar,i)=>({el:bar.parentNode,read:()=>({title:names[i],rows:[['步数',number.format(data[i])+' 步',data[i]>=goal?'var(--s-orange)':'var(--c-text-4)'],['每日目标',number.format(goal)+' 步'],[data[i]===goal?'恰好达标':data[i]>goal?'超过目标':'距目标还差',number.format(Math.abs(data[i]-goal))+' 步']]})})),{el:lineGroup,drag:true,read:()=>({title:'每日目标',rows:[['目标步数',number.format(goal)+' 步'],['达标天数',data.filter(v=>v>=goal).length+' / 7 天']]})}]};
-  function reset(){setGoal(5000);C.animate('goal-entry',850,paintEntry);}reset();return {reset};
+  root.inspector={targets:[...bars.map((bar,i)=>({el:bar.parentNode,read:()=>({title:names[i],rows:[['步数',number.format(data[i])+' 步',data[i]>=goal?'var(--s-orange)':'var(--c-text-4)'],['每日目标',number.format(goal)+' 步'],[data[i]===goal?'恰好达标':data[i]>goal?'超过目标':'距目标还差',number.format(Math.abs(data[i]-goal))+' 步']]})})),{el:lineGroup,drag:true,fixedPanel:true,read:()=>reading}]};
+  function reset(){gesture.cancel();setGoal(5000);C.animate('goal-entry',850,paintEntry);}reset();return {reset};
 };
 
 
@@ -1315,6 +1366,8 @@ window.ChartInspector=(()=>{
   const narrowQuery=matchMedia('(max-width:700px)'),narrow=()=>narrowQuery.matches;
   let topbar=null,lastTransform;
   const barBottom=()=>{if(!topbar||!topbar.isConnected)topbar=document.querySelector('.topbar');return (topbar?topbar.getBoundingClientRect().bottom:0)+8;};
+  ChartKit.trackLayout(document.querySelector('.topbar'));
+  ChartKit.trackLayout(document.getElementById('demo-grid'));
   const safeValue=v=>v===null||v===undefined||typeof v==='number'&&!Number.isFinite(v)?'暂无数据':String(v);
   // A translate percentage uses the panel's own border box. Let the browser
   // place the new text and resolve its size in the same frame, even when a
@@ -1330,16 +1383,27 @@ window.ChartInspector=(()=>{
     const wanted=after?`${pointer+gap}px - ${shift}`:`${pointer-gap}px - ${size} + ${shift}`;
     return `clamp(${lo}px, ${wanted}, ${hi}px - ${size})`;
   }
+  // A move over an unchanged label can reuse its last rendered size.
+  // When text changes, CSS still fits the panel in the very same paint.
+  let measured=null;
+  new ResizeObserver(([entry])=>{
+    const size=entry.borderBoxSize?.[0];
+    measured=size?.inlineSize&&size.blockSize?
+      {w:Math.round(size.inlineSize),h:Math.round(size.blockSize)}:null;
+  }).observe(floating);
   function place({px,py,left,right,top,bottom},sameContent){
     let x,y;
-    if(selfSizing&&!sameContent){
-      x=panelAxis(left,right,px,true);y=panelAxis(top,bottom,py,false);
-    }else{
-      // On a pure move the old box is already laid out. Use simple translations
-      // without rebuilding two CSS expressions. This also supports older engines.
-      const w=floating.offsetWidth,h=floating.offsetHeight;
-      const tx=px+14+w>right?px-w-14:px+14,ty=py-h-14<top?py+14:py-h-14;
+    const known=sameContent&&measured;
+    if(selfSizing&&!measured)x=panelAxis(left,right,px,true);
+    else{
+      const w=measured?measured.w:floating.offsetWidth;
+      const tx=px+14+w>right?px-w-14:px+14;
       x=Math.round(ChartKit.clamp(tx,left,Math.max(left,right-w)))+'px';
+    }
+    if(selfSizing&&!known)y=panelAxis(top,bottom,py,false);
+    else{
+      const h=known?known.h:floating.offsetHeight;
+      const ty=py-h-14<top?py+14:py-h-14;
       y=Math.round(ChartKit.clamp(ty,top,Math.max(top,bottom-h)))+'px';
     }
     const transform=`translate3d(${x},${y},0)`;
@@ -1360,6 +1424,8 @@ window.ChartInspector=(()=>{
     }
     const {heading,list,foot,items}=view;
     if(heading.data!==data.title)heading.data=data.title;
+    if(view.fixedRows===rows&&!data.foot&&!foot.parentNode)return;
+    view.fixedRows=Object.isFrozen(rows)?rows:null;
     while(items.length>rows.length)items.pop().row.remove();
     rows.forEach(([label,value,color],i)=>{
       if(!items[i]){
@@ -1380,7 +1446,8 @@ window.ChartInspector=(()=>{
       }
     });
     if(data.foot){
-      if(foot.textContent!==data.foot)foot.textContent=data.foot;
+      if(!foot.firstChild)foot.append(document.createTextNode(data.foot));
+      else if(foot.firstChild.data!==data.foot)foot.firstChild.data=data.foot;
       if(!foot.parentNode)el.append(foot);
     }else if(foot.parentNode)foot.remove();
   }
@@ -1432,31 +1499,41 @@ window.ChartInspector=(()=>{
     }
     const shell=root.closest('.specimen-shell'),specimen=root.closest('.specimen');let guideX=NaN,guideOn=false;
     function settle(){if(specimen.dataset.interacted!=='true')specimen.dataset.interacted='true';if(!ready){ChartKit.finish(root);ready=true;}}
-    function local(e){const matrix=probe.svg.getScreenCTM();if(!matrix)return null;return new DOMPoint(e.clientX,e.clientY).matrixTransform(matrix.inverse());}
+    ChartKit.trackLayout(shell);
+    ChartKit.trackLayout(probe?.svg);
     function sample(i){const index=ChartKit.clamp(Math.round(i),0,probe.count()-1);return {el:probe.svg,index,read:()=>probe.read(index)};}
     function resolve(e,keys=false){
       if(locked)return locked;
-      const el=e.target.closest?.('[data-metric-target]'),found=el?(targets.get(el)||(adapter.lookup&&adapter.lookup(el))||null):null;
-      if(keys&&found)return found;
-      if(probe&&(e.target===probe.svg||probe.svg.contains(e.target))){
-        if(keys)return sample(probe.current?probe.current():keyboardIndex);
-        const p=local(e);if(p&&p.y>=probe.top&&p.y<=probe.bottom&&p.x>=probe.min-18&&p.x<=probe.max+18)return sample((p.x-probe.min)/(probe.max-probe.min)*(probe.count()-1));
+      const onProbe=probe&&(e.target===probe.svg||probe.svg.contains(e.target));
+      if(onProbe&&!keys){
+        const p=ChartKit.localPoint(probe.svg,e);
+        if(p&&p.y>=probe.top&&p.y<=probe.bottom&&p.x>=probe.min-18&&p.x<=probe.max+18)return sample((p.x-probe.min)/(probe.max-probe.min)*(probe.count()-1));
       }
-      if(found&&el.getAttribute('aria-hidden')!=='true')return found;
+      const el=e.target.closest?.('[data-metric-target]');
+      if(el&&!keys&&e.type==='pointermove'&&current===api&&active?.el===el&&active.index===undefined&&!active.drag&&el.getAttribute('aria-hidden')!=='true')return active;
+      const found=el?(targets.get(el)||adapter.lookup?.(el)):null;
+      if(found&&(keys||el.getAttribute('aria-hidden')!=='true'))return found;
+      if(onProbe&&keys)return sample(probe.current?probe.current():keyboardIndex);
       return null;
     }
+    let limits;
     function measure(){
-      // Do all geometry reads together, before changing labels, guide marks or panel text.
       if(narrow()||!active)return null;
-      const bounds=shell.getBoundingClientRect(),bar=barBottom();
-      const width=innerWidth,height=innerHeight;
-      if(bounds.bottom<bar||bounds.top>=height)return null;
-      const target=point?null:active.el.getBoundingClientRect();
-      return {
-        px:point?point.x:target.x+target.width/2,py:point?point.y:target.y+target.height/2,
-        left:Math.max(8,bounds.left+8),right:Math.min(width-8,bounds.right-8),
-        top:Math.max(bar,bounds.top+8),bottom:Math.min(height-8,bounds.bottom-8)
-      };
+      // Read layout before the control writes its marks or its value. During
+      // a sweep the panel's limits stay constant until a resize, scroll or action.
+      if(!point||limits?.layout!==ChartKit.layout){
+        const bounds=shell.getBoundingClientRect(),bar=barBottom();
+        const width=innerWidth,height=innerHeight;
+        if(bounds.bottom<bar||bounds.top>=height)return null;
+        limits={
+          layout:ChartKit.layout,
+          left:Math.max(8,bounds.left+8),right:Math.min(width-8,bounds.right-8),
+          top:Math.max(bar,bounds.top+8),bottom:Math.min(height-8,bounds.bottom-8)
+        };
+      }
+      if(point)return {...limits,px:point.x,py:point.y};
+      const target=active.el.getBoundingClientRect();
+      return {...limits,px:target.x+target.width/2,py:target.y+target.height/2};
     }
     function position(box=measure(),sameContent=false){
       if(narrow()||floating.hidden||!active)return;
@@ -1464,16 +1541,19 @@ window.ChartInspector=(()=>{
       if(!box){hide();return;}
       place(box,sameContent);
     }
-    let dockText='';
+    let dockText='',panelTarget=null;
     function render(box=measure()){
       if(!active)return;
       if(!active.el.isConnected){hide(true);return;}
       const off=narrow();
+      // A mobile pin can outlive its card's visibility after resizing.
+      // Leave the shared panel alone when another card is now on screen.
+      if(!off&&!box){hide();return;}
       const data=active.read();if(!data){hide();return;}
       if(current&&current!==api)current.hide();
       current=api;
-      const signature=JSON.stringify(data);
-      const changed=signature!==lastText;
+      const signature=off||keyboard?JSON.stringify(data):'';
+      const changed=!signature||signature!==lastText;
       // A desktop hover needs just the visible panel. The dock mirrors
       // keyboard interaction and is the sole readout on small screens.
       if((off||keyboard)&&signature!==dockText){
@@ -1484,9 +1564,10 @@ window.ChartInspector=(()=>{
         if(keyboard)live.textContent=[data.title,...data.rows.map(r=>r[0]+' '+safeValue(r[1])),data.foot||''].join('，');
       }
       // Only the current owner writes the shared on-screen panel.
-      if(!off&&(changed||floating.dataset.owner!==id)){
+      const continuing=!off&&floating.dataset.owner===id&&!floating.hidden;
+      if(!off&&(changed||!continuing)){
         content(floating,data);
-        floating.dataset.owner=id;
+        if(!continuing)floating.dataset.owner=id;
       }
       const fid=id+'-floating';
       if(floating.hidden!==off)floating.hidden=off;
@@ -1500,7 +1581,11 @@ window.ChartInspector=(()=>{
       updateHover(active.index??-1);
       const described=off?id:fid;
       if(active.el.getAttribute('aria-describedby')!==described)active.el.setAttribute('aria-describedby',described);
-      position(box);
+      // The clock and goal handle only change short numeric fields.
+      // Changing targets still requires a new fit, even within one card.
+      const fixed=panelTarget===active.el&&(probe?.fixedPanel||active.fixedPanel);
+      panelTarget=active.el;
+      position(box,continuing&&(!changed||fixed));
     }
     let moveFrame=0,pendingMove=null;
     function cancelMove(){
@@ -1508,6 +1593,7 @@ window.ChartInspector=(()=>{
       moveFrame=0;pendingMove=null;
     }
     function hide(clearPin=false){
+      limits=null;panelTarget=null;
       cancelMove();
       if(hovered===api)hovered=null;
       clearTimeout(showTimer);clearTimeout(hideTimer);showTimer=0;hideTimer=0;
@@ -1550,12 +1636,15 @@ window.ChartInspector=(()=>{
     // event target. Capture geometry first to avoid layout after those writes.
     let dragBox;
     root.addEventListener('pointermove',e=>{
-      if(!locked)return;
+      if(locked?.pointerId!==e.pointerId)return;
       keyboard=false;point={x:e.clientX,y:e.clientY};
       dragBox=active?measure():undefined;
     },true);
     root.addEventListener('pointermove',e=>{
-      if(locked){show(locked,true,dragBox);dragBox=undefined;return;}
+      if(locked){
+        if(locked.pointerId===e.pointerId){show(locked,true,dragBox);dragBox=undefined;}
+        return;
+      }
       if(e.pointerType==='touch')return;
       hovered=api;pendingMove=e;
       if(!moveFrame)moveFrame=requestAnimationFrame(flushMove);
@@ -1565,19 +1654,53 @@ window.ChartInspector=(()=>{
       cancelMove();if(!locked)leave();
     });
     root.addEventListener('pointerdown',e=>{
+      if(locked||!ChartKit.primaryAction(e))return;
       cancelMove();
-      const d=resolve(e);if(!d)return;settle();keyboard=false;point={x:e.clientX,y:e.clientY};
-      if(d.drag||e.target.closest?.('[role="slider"]')){locked=d;if(probe?.current)locked={el:probe.svg,read:()=>probe.read(probe.current())};}
-      show(locked||d,true);
+      // The entire time slider accepts a press, including its axis labels.
+      const scrub=probe?.current&&probe.svg.contains(e.target);
+      const d=scrub?{el:probe.svg,read:()=>probe.read(probe.current())}:resolve(e);
+      if(!d)return;
+      settle();keyboard=false;point={x:e.clientX,y:e.clientY};
+      if(scrub||d.drag||e.target.closest?.('[role="slider"]')){
+        locked={...d,pointerId:e.pointerId};
+        if(guideOn){guide.setAttribute('visibility','hidden');guideOn=false;}
+      }else show(d,true);
     },true);
-    root.addEventListener('pointerup',e=>{if(locked){active=locked;render();pinned=narrow()||e.pointerType==='touch'?locked:null;locked=null;}});
-    root.addEventListener('pointercancel',()=>{locked=null;hide(true);});
+    // Read the value after the control has handled the press. A stationary
+    // finger can stay down for a long time without a single pointermove.
+    root.addEventListener('pointerdown',e=>{
+      if(locked?.pointerId===e.pointerId)show(locked,true);
+    });
+    root.addEventListener('pointerup',e=>{
+      if(locked?.pointerId!==e.pointerId)return;
+      active=locked;
+      render();
+      pinned=narrow()||e.pointerType==='touch'?locked:null;
+      locked=null;
+    });
+    function cancelDrag(e){
+      if(locked&&locked.pointerId!==e.pointerId)return;
+      locked=null;dragBox=undefined;hide(true);
+    }
+    root.addEventListener('pointercancel',cancelDrag);
+    root.addEventListener('lostpointercapture',e=>{if(locked&&e.target===locked.el)cancelDrag(e);});
     root.addEventListener('click',e=>{
       cancelMove();
+      if(e.target.closest('.tb-pan'))return;
       if(e.target.closest('button')&&!e.target.closest('[data-metric-target]')){hide(true);ready=false;keyboardIndex=0;return;}
-      const d=e.target.closest?.('[data-metric-target]')?resolve(e,true):resolve(e);if(!d)return;pinned=narrow()||e.pointerType==='touch'?d:null;show(d,true);
+      // A synthesized click rounds fractional touch coordinates. Keep the
+      // minute the slider selected on pointerup instead of sampling it again.
+      const currentValue=probe?.current&&probe.svg.contains(e.target);
+      const d=resolve(e,currentValue||!!e.target.closest?.('[data-metric-target]'));
+      if(!d)return;
+      pinned=narrow()||e.pointerType==='touch'?d:null;
+      show(d,true);
     });
-    root.addEventListener('focusin',e=>{cancelMove();keyboard=true;point=null;const d=resolve(e,true);if(d)show(d,true);});
+    root.addEventListener('focusin',e=>{
+      if(locked&&e.target===locked.el)return;
+      cancelMove();keyboard=true;point=null;
+      const d=resolve(e,true);if(d)show(d,true);
+    });
     root.addEventListener('focusout',e=>{if(!root.contains(e.relatedTarget)){cancelMove();leave();}});
     root.addEventListener('keydown',e=>{
       cancelMove();
@@ -1587,7 +1710,15 @@ window.ChartInspector=(()=>{
       if(probe&&e.target===probe.svg&&!probe.current&&['ArrowLeft','ArrowRight','Home','End'].includes(e.key)){e.preventDefault();keyboardIndex=e.key==='Home'?0:e.key==='End'?probe.count()-1:ChartKit.clamp(keyboardIndex+(e.key==='ArrowLeft'?-1:1),0,probe.count()-1);show(sample(keyboardIndex),true);}
       else if(['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Home','End','PageUp','PageDown','Enter',' '].includes(e.key)){const d=resolve(e,true);if(d)show(d,true);}
     });
-    root.addEventListener('metric-hide',()=>hide(true));
+    root.addEventListener('metric-hide',()=>{locked=null;hide(true);});
+    // On mobile more than one card can retain a tapped reading. A date
+    // change invalidates every linked reading, including those off screen.
+    if(root.classList.contains('ftt-host')||adapter.followsAsOf){
+      document.addEventListener('chart-asof',()=>{
+        if(active||pinned||dockText||moveFrame)hide(true);
+        if(live.textContent)live.textContent='';
+      });
+    }
     const api={root,hide,reset(){ready=false;keyboardIndex=0;locked=null;hide(true);},refresh:position};
     return api;
   }

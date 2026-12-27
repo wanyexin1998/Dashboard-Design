@@ -125,7 +125,7 @@
     const setSeg=segWire(tile,id=>{segId=id;show(set[id],650);});
     document.addEventListener('chart-asof',e=>{set=e.detail.day===A.day?SC:scAt(e.detail.day);last7=set.last7??LAST7;show(set[segId],650);});
     const u=()=>scaleOf(sc);
-    root.inspector={targets:[
+    root.inspector={followsAsOf:true,targets:[
       {el:el('hit'),read:()=>({title:`达成率 · ${sc.label}`,rows:[['达成',text(sc.cur.rev,'amount',{scale:u()})],['目标',text(sc.target,'amount',{scale:u()})],['达成率',K.fmt(sc.rate,'rate').num,'var(--s-blue)']],foot:'达成率 = 达成 ÷ 目标'})},
       {el:el('marker'),read:()=>({title:`时间进度 · ${sc.label}`,rows:[['已过天数',sc.elapsed+' 天'],['当期天数',sc.total+' 天'],['时间进度',K.fmt(sc.time,'rate').num,'var(--st-bad)']],foot:'时间进度 = 已过天数 ÷ 当期天数；条头落在虚线左侧即为滞后'})},
       {el:el('rate-box'),read:()=>{const pc=pace(sc.rate,sc.time);return {title:`超前 / 滞后 · ${sc.label}`,rows:[['达成率',K.fmt(sc.rate,'rate').num],['时间进度',K.fmt(sc.time,'rate').num],['差',(pc.pp>0?'+':pc.pp<0?K.MINUS:'')+nf(pc.pp,1)+'pp']],foot:'用卡面两个显示值相减，读者可以自己核对；|差| < 0.5pp 记为持平'};}},
@@ -186,7 +186,7 @@
       targets.push({el:rings[i].svg,read:reads.time});
       rings[i].svg.addEventListener('pointerenter',()=>setFocus(i,'done'));rings[i].svg.addEventListener('pointerleave',()=>setFocus(i,null));});
     document.addEventListener('chart-asof',e=>{const set=e.detail.day===A.day?SC:scAt(e.detail.day);cards[0].s=set.month;cards[1].s=set.year;tiles.forEach((_,i)=>fill(i));rings.forEach(paintRing);});
-    root.inspector={targets,placeholder:'轻点环或指标行查看算法'};
+    root.inspector={followsAsOf:true,targets,placeholder:'轻点环或指标行查看算法'};
     function reset(){rings.forEach((r,i)=>setFocus(i,null));C.animate(key,1000,t=>{entrance=t;rings.forEach(paintRing);});}
     reset();return {reset};
   };

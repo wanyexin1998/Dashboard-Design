@@ -117,7 +117,7 @@
     function spark(C,svg,o){
       const n=o.values.length,H=o.height||44,pad=o.pad??3,kind=o.kind||'area';
       const vmax=o.max??Math.max(...o.values),vmin=kind==='bars'?0:(o.min??Math.min(...o.values));
-      let W=0,progress=1,hot=null,pressed=false;
+      let W=0,progress=1,hot=null;
       svg.classList.add('kpi-spark');svg.style.height=H+'px';
       svg.setAttribute('role','slider');svg.setAttribute('tabindex','0');svg.setAttribute('aria-label',o.name+'；左右方向键逐点查看');
       svg.setAttribute('aria-valuemin','1');svg.setAttribute('aria-valuemax',String(n));
@@ -150,15 +150,20 @@
       let marked=false;
       function set(i){if(marked&&i===hot)return;marked=true;hot=i;mark();const at=i??n-1;svg.setAttribute('aria-valuenow',String(at+1));svg.setAttribute('aria-valuetext',o.valueText(at));o.onScrub&&o.onScrub(i);}
       const at=e=>{const r=svg.getBoundingClientRect(),px=e.clientX-r.left;return C.clamp(kind==='bars'?Math.floor((px-pad)/step()):Math.round((px-pad)/step()),0,n-1);};
-      svg.addEventListener('pointerdown',e=>{pressed=true;try{svg.setPointerCapture(e.pointerId);}catch(_){}set(at(e));});
-      svg.addEventListener('pointermove',e=>{if(e.pointerType==='touch'&&!pressed)return;set(at(e));});
-      svg.addEventListener('pointerup',()=>{pressed=false;});svg.addEventListener('pointercancel',()=>{pressed=false;});
-      svg.addEventListener('pointerleave',e=>{if(e.pointerType!=='touch'&&!pressed)set(null);});
+      const scrub=e=>set(at(e));
+      const gesture=C.onDrag(svg,{
+        start:scrub,move:scrub,
+        end(e,cancelled){if(cancelled)set(null);else scrub(e);}
+      });
+      svg.addEventListener('pointermove',e=>{
+        if(e.pointerType!=='touch'&&!gesture.active&&!e.buttons)scrub(e);
+      });
+      svg.addEventListener('pointerleave',e=>{if(e.pointerType!=='touch'&&!gesture.active)set(null);});
       svg.addEventListener('keydown',e=>{if(!['ArrowLeft','ArrowRight','Home','End','Escape'].includes(e.key))return;e.preventDefault();e.stopPropagation();if(e.key==='Escape'){set(null);return;}const cur=hot??n-1;set(e.key==='Home'?0:e.key==='End'?n-1:C.clamp(cur+(e.key==='ArrowLeft'?-1:1),0,n-1));});
       svg.addEventListener('blur',()=>{if(hot!==null)set(null);});
       new ResizeObserver(draw).observe(svg);
       set(null);
-      return {draw,progress(p){progress=p;draw();},clear(){hot=null;draw();o.onScrub&&o.onScrub(null);}};
+      return {draw,progress(p){progress=p;draw();},clear(){gesture.cancel();set(null);}};
     }
     // Roving focus inside a group (strip items, tabs): one tab stop, arrows move.
     function roving(items,onMove){

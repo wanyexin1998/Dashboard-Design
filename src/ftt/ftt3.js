@@ -51,11 +51,48 @@
     function set(i,x){x=Math.max(i?v[0]:o.min,Math.min(i?o.max:v[1],snap(x)));if(x===v[i])return;v[i]=x;paint();o.onChange([...v]);}
     [t0,t1].forEach((t,i)=>t.addEventListener('keydown',e=>{const s=o.step,map={ArrowLeft:-s,ArrowDown:-s,ArrowRight:s,ArrowUp:s,PageDown:-s*5,PageUp:s*5};
       if(e.key in map){e.preventDefault();e.stopPropagation();set(i,v[i]+map[e.key]);}else if(e.key==='Home'||e.key==='End'){e.preventDefault();e.stopPropagation();set(i,e.key==='Home'?(i?v[0]:o.min):(i?o.max:v[1]));}}));
-    const at=e=>{const r=box.getBoundingClientRect();return o.min+Math.max(0,Math.min(1,(e.clientX-r.left)/r.width))*(o.max-o.min);};
-    box.addEventListener('pointerdown',e=>{const x=at(e);drag=Math.abs(x-v[0])<=Math.abs(x-v[1])?(x>v[1]?1:0):1;if(v[0]===v[1])drag=x<v[0]?0:1;const t=drag?t1:t0;t.classList.add('drag');t.focus();try{box.setPointerCapture(e.pointerId);}catch(_){}set(drag,x);e.preventDefault();});
-    box.addEventListener('pointermove',e=>{if(drag!==null)set(drag,at(e));});
-    const end=()=>{if(drag!==null){[t0,t1][drag].classList.remove('drag');drag=null;}};box.addEventListener('pointerup',end);box.addEventListener('pointercancel',end);
-    paint();return {get:()=>[...v],set(x){v=[...x];paint();}};
+    const at=e=>{
+      const r=box.getBoundingClientRect();
+      return o.min+(e.clientX-r.left)/r.width*(o.max-o.min);
+    };
+    let offset=0,overlap=false;
+    function choose(i){
+      if(drag===i)return;
+      if(drag!==null)[t0,t1][drag].classList.remove('drag');
+      drag=i;
+      const handle=[t0,t1][i];
+      handle.classList.add('drag');
+      handle.focus({preventScroll:true});
+    }
+    function move(e){
+      const x=at(e)-offset;
+      // At a collapsed interval the direction of the first step determines the handle.
+      if(overlap){
+        if(Math.abs(x-v[0])<o.step/2)return;
+        choose(x<v[0]?0:1);
+        overlap=false;
+      }
+      set(drag,x);
+    }
+    const gesture=ChartKit.onDrag(box,{
+      start(e){
+        const x=at(e),hit=e.target.closest('.thumb');
+        const i=v[0]===v[1]?(x<v[0]?0:1):(Math.abs(x-v[0])<=Math.abs(x-v[1])?0:1);
+        offset=hit?x-v[i]:0;
+        overlap=!!hit&&v[0]===v[1];
+        choose(i);
+        if(!hit)set(i,x);
+        e.preventDefault();
+      },
+      move,
+      end(e,cancelled){
+        if(!cancelled)move(e);
+        [t0,t1][drag].classList.remove('drag');
+        drag=null;
+      }
+    });
+    paint();
+    return {get:()=>[...v],cancel:gesture.cancel,set(x){gesture.cancel();v=[...x];paint();}};
   }
   ChartDemos.flt_drawer=(root,C)=>{
     const KEY='f08',MAXV=210,DEF={regions:[],range:[0,MAXV],growth:'all'},INIT={regions:['east','south','north'],range:[50,MAXV],growth:'up'};   // opens on an example
@@ -87,7 +124,7 @@
     function open(){draft=JSON.parse(JSON.stringify(st));dReg.set(draft.regions);dRng.set(draft.range);dGr.set(draft.growth);paintDraft();wrap.hidden=false;openBtn.setAttribute('aria-expanded','true');opener=document.activeElement;
       // Keep the whole drawer (incl. 应用 / 重置 at the bottom) on screen; focus without a second scroll jump.
       requestAnimationFrame(()=>{drawer.scrollIntoView({block:'nearest',behavior:reduced()?'auto':'smooth'});drawer.querySelector('.fk-chip')?.focus({preventScroll:true});});touched(root);}
-    function close(apply){if(apply){st=draft;commit();}wrap.hidden=true;openBtn.setAttribute('aria-expanded','false');openBtn.focus();}
+    function close(apply){dRng.cancel();if(apply){st=draft;commit();}wrap.hidden=true;openBtn.setAttribute('aria-expanded','false');openBtn.focus();}
     openBtn.addEventListener('click',open);qk(root,'x').addEventListener('click',()=>close(false));qk(root,'scrim').addEventListener('click',()=>close(false));
     qk(root,'apply').addEventListener('click',()=>close(true));
     qk(root,'reset').addEventListener('click',()=>{draft=JSON.parse(JSON.stringify(DEF));dReg.set([]);dRng.set(DEF.range);dGr.set('all');paintDraft();});
@@ -124,7 +161,7 @@
     function commit(){Hash.set(KEY,enc(st));render();}
     AsOf.on(render);
     root.inspector={targets:[],lookup:T.lookup,placeholder:'轻点任一行查看省份读数'};
-    function reset(){wrap.hidden=true;openBtn.setAttribute('aria-expanded','false');st=JSON.parse(JSON.stringify(INIT));Hash.set(KEY,null,{push:false});T.reset();render();}
+    function reset(){dRng.cancel();wrap.hidden=true;openBtn.setAttribute('aria-expanded','false');st=JSON.parse(JSON.stringify(INIT));Hash.set(KEY,null,{push:false});T.reset();render();}
     const h=dec(Hash.get(KEY));if(h){st=h;touched(root);}render();
     Hash.on(KEY,v=>{st=dec(v)||JSON.parse(JSON.stringify(INIT));render();});
     return {reset};

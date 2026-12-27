@@ -70,6 +70,31 @@ try {
   assert.equal(sample.focused,'锻炼','keyboard focus wins over a pending hover');
   assert.equal(sample.hovering,'站立');
   assert.ok(sample.dismissed&&sample.pending,'Escape outside the chart cancels active and queued hover');
+  // A resize, scroll or category switch changes SVG screen coordinates.
+  // Cross-check the same rendered point with a fresh CTM from the browser.
+  const focus=page.locator('#focus .focus-svg');
+  const sampleMinute=async minute=>{
+    const coords=await focus.evaluate((el,m)=>{
+      const point=new DOMPoint(82+m/480*382,74).matrixTransform(el.getScreenCTM());
+      return [point.x,point.y];
+    },minute);
+    await page.mouse.move(...coords);
+    const expected=[9+Math.floor(minute/60),minute%60].map(v=>String(v).padStart(2,'0')).join(':');
+    await page.waitForFunction(s=>{
+      const f=document.querySelector('.metric-panel');
+      return !f.hidden&&f.querySelector('strong')?.textContent===s;
+    },expected,{timeout:3000});
+  };
+  await focus.evaluate(el=>el.scrollIntoView({block:'center',behavior:'instant'}));
+  await sampleMinute(90);
+  await page.evaluate(()=>window.scrollBy({top:135,behavior:'instant'}));
+  await sampleMinute(240);
+  await page.setViewportSize({width:1024,height:900});
+  await focus.evaluate(el=>el.scrollIntoView({block:'center',behavior:'instant'}));
+  await sampleMinute(360);
+  await page.locator('[data-filter=time]').click();
+  await focus.evaluate(el=>el.scrollIntoView({block:'center',behavior:'instant'}));
+  await sampleMinute(150);
   await page.click('button.filter[data-filter=progress]');
   const control=page.locator('#goal .goal-control');
   await control.focus();
@@ -81,6 +106,29 @@ try {
   await control.press('Home');
   assert.match(await page.locator('#goal .chart-detail tbody').innerText(),/\+3,400/);
   assert.ok(await page.evaluate(()=>initialCells.length===35&&initialCells.every(node=>node.isConnected)));
+  // Exercise every permitted step. A "刚好达标" message must fit the same
+  // column as a numeric gap, without shifting the surrounding values.
+  const sweep=await control.evaluate(slider=>{
+    const table=document.querySelector('#goal .chart-detail table');
+    const widths=new Set(),failures=[];
+    const values=[5400,7200,3800,8500,6100,9100,4400];
+    for(let target=2000;target<=10000;target+=100){
+      const actual=Number(slider.getAttribute('aria-valuenow'));
+      const count=Number(document.querySelector('#goal .goal-count').textContent);
+      if(actual!==target||count!==values.filter(v=>v>=target).length)failures.push([target,actual,count]);
+      widths.add([...table.tHead.rows[0].cells].map(cell=>cell.offsetWidth).join(','));
+      [...table.tBodies[0].rows].forEach(({cells},i)=>{
+        const gap=values[i]-target;
+        const shown=cells[2].textContent.replaceAll(',','').replace('−','-');
+        const matches=gap===0?shown==='刚好达标':Number(shown)===gap;
+        if(!matches||cells[3].textContent!==Math.round(values[i]*100/target)+'%')failures.push([target,i,shown]);
+        if([...cells].some(cell=>cell.scrollWidth>cell.clientWidth+1))failures.push([target,i,'overflow']);
+      });
+      slider.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowUp',bubbles:true}));
+    }
+    return {columns:widths.size,failures};
+  });
+  assert.deepEqual(sweep,{columns:1,failures:[]});
   assert.deepEqual(errors,[]);
   console.log('sampling GREEN');
 } finally {

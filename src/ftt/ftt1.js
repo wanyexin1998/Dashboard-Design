@@ -216,6 +216,112 @@
     return {create};
   })();
 
+  // The numeric columns scroll behind one pinned row label (and, in
+  // selection mode, a checkbox). Snap the buttons to whole columns while
+  // keeping native touch and trackpad scrolling completely free.
+  function tableViewport(wrap,captionId){
+    const table=wrap.querySelector('table');
+    wrap.id=captionId+'-view';
+    const nav=document.createElement('div');
+    nav.className='tb-pan';
+    nav.hidden=true;
+    nav.setAttribute('role','group');
+    nav.setAttribute('aria-label','横向浏览表格');
+    nav.setAttribute('aria-describedby',captionId);
+    nav.innerHTML=`<span>数据列 <b></b></span><i aria-hidden="true"></i>
+      <button type="button" aria-label="向左查看数据列" aria-controls="${wrap.id}"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3.5 5.5 8l4.5 4.5"/></svg></button>
+      <button type="button" aria-label="向右查看数据列" aria-controls="${wrap.id}"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3.5 10.5 8 6 12.5"/></svg></button>`;
+    wrap.before(nav);
+    const [prev,next]=nav.querySelectorAll('button'),label=nav.querySelector('b');
+    let columns=[],stops=[],max=0,room=0,pinned=0;
+    function disable(button,off){
+      if(button.getAttribute('aria-disabled')===String(off))return;
+      // Do not lose keyboard focus when the pressed button reaches the edge.
+      button.setAttribute('aria-disabled',String(off));
+      button.tabIndex=off?-1:0;
+    }
+    function sync(){
+      if(nav.hidden)return;
+      const x=Math.max(0,Math.min(max,wrap.scrollLeft)),end=x>=max-1;
+      const first=columns.findIndex(col=>col.left>=x-1);
+      const from=first<0?columns.length-1:first;
+      let last=columns.length-1;
+      while(last>from&&columns[last].right>x+room+1)last--;
+      // Fade just the clipped column. Keep complete values at full contrast,
+      // including at the right edge when only a few pixels remain.
+      const leftCut=Math.min(48,Math.max(0,columns[from].left-x));
+      const rightCut=end?0:Math.min(36,Math.max(0,x+room-columns[last].right));
+      const leading=leftCut>1?`,#000 ${pinned}px,transparent ${pinned}px,#0002 ${pinned+leftCut*.78}px,#000 ${pinned+leftCut}px`:'';
+      const trailing=rightCut>1?`,#000 calc(100% - ${rightCut}px),transparent 100%`:',#000 100%';
+      wrap.style.setProperty('--tb-mask',`linear-gradient(to right,#000 0${leading}${trailing})`);
+      const range=(last>from?(from+1)+'–'+(last+1):String(from+1))+' / '+columns.length;
+      if(label.textContent!==range)label.textContent=range;
+      disable(prev,x<=1);disable(next,end);
+      wrap.classList.toggle('more-right',!end);
+      wrap.classList.toggle('more-left',x>1);
+    }
+    function fit(){
+      const width=wrap.clientWidth;
+      max=wrap.scrollWidth-width;
+      const row=table.querySelector('tbody tr:not([hidden])');
+      const cells=row?[...row.querySelectorAll('td:not(.tb-sel)')]:[];
+      const scrolls=cells.length>0&&width>0&&max>1;
+      nav.hidden=!scrolls;
+      wrap.classList.toggle('scrolls',scrolls);
+      if(!scrolls){
+        wrap.removeAttribute('tabindex');wrap.removeAttribute('role');wrap.removeAttribute('aria-labelledby');
+        wrap.classList.remove('more-left','more-right');
+        wrap.style.removeProperty('scroll-padding-inline-start');
+        wrap.style.removeProperty('--tb-mask');
+        return;
+      }
+      wrap.setAttribute('tabindex','0');wrap.setAttribute('role','region');wrap.setAttribute('aria-labelledby',captionId);
+      const origin=cells[0].getBoundingClientRect().left;
+      pinned=origin-table.getBoundingClientRect().left;
+      room=width-pinned;
+      columns=cells.map(cell=>{
+        const rect=cell.getBoundingClientRect();
+        return {left:rect.left-origin,right:rect.right-origin};
+      });
+      stops=[0];
+      for(const col of columns){
+        const start=stops[stops.length-1];
+        if(start>=max-1)break;
+        if(col.right>start+room+1&&col.left>start+1)stops.push(Math.min(max,col.left));
+      }
+      if(stops[stops.length-1]<max-1)stops.push(max);
+      wrap.style.scrollPaddingInlineStart=(pinned+8)+'px';
+      sync();
+    }
+    function turn(forward){
+      if(nav.hidden)return;
+      const x=wrap.scrollLeft;
+      const left=forward?stops.find(stop=>stop>x+1):[...stops].reverse().find(stop=>stop<x-1);
+      if(left!==undefined)wrap.scrollTo({left,behavior:reduced()?'instant':'smooth'});
+    }
+    prev.addEventListener('click',()=>turn(false));
+    next.addEventListener('click',()=>turn(true));
+    wrap.addEventListener('scroll',sync,{passive:true});
+    wrap.addEventListener('focusin',e=>{
+      // A browser can consider a partly visible sort button to be in view
+      // even when it is behind the sticky row heading. Align the full column.
+      if(nav.hidden||!e.target.matches('.tb-sort:focus-visible'))return;
+      const label=e.target.closest('th').getBoundingClientRect();
+      const offset=label.left-wrap.getBoundingClientRect().left-pinned;
+      if(offset>=-1&&offset+label.width<=room+1)return;
+      const left=wrap.scrollLeft+offset;
+      const stop=stops.find(s=>s<=left+1&&s+room>=left+label.width-1);
+      wrap.scrollTo({left:stop??left,behavior:'instant'});
+    });
+    wrap.addEventListener('keydown',e=>{
+      if(nav.hidden||e.target!==wrap||e.altKey||e.metaKey||e.ctrlKey||e.shiftKey)return;
+      if(e.key==='ArrowLeft'||e.key==='ArrowRight'){e.preventDefault();turn(e.key==='ArrowRight');}
+    });
+    const observer=new ResizeObserver(fit);
+    observer.observe(wrap);observer.observe(table);
+    return {fit,disconnect:()=>observer.disconnect()};
+  }
+
   /* ---------- 8 · TableKit: columns → rows, cell grammar, three-state sort, row actions, pages, five states ---------- */
   const TBK=(()=>{
     // A host can be rebuilt in place after a drill-down or date change.
@@ -243,7 +349,7 @@
       function headCell(c,extra=''){const sorted=sort.by===c.id&&sort.dir;
         const inner=c.sortable?`<button type="button" class="tb-sort" data-col="${c.id}">${c.label}<i aria-hidden="true">${ARROW[sorted?sort.dir:'none']}</i></button>`:c.label;
         return `<th scope="col" id="${hid(c)}" class="${[c.num?'num':'',c.type==='bar'?'barcol':'',c.cls||'',gOf(c)?'g g-'+(gOf(c).tone||'a'):'',sorted?'sorted':''].join(' ').trim()}"${sorted?` aria-sort="${sort.dir}"`:''}${extra}>${inner}</th>`;}
-      function renderHead(){const two=groups.length>0,selTh=action==='select'?`<th scope="col" class="tb-sel"${two?' rowspan="2"':''}><input type="checkbox" data-k="all" aria-label="全选当前 ${rows.length} 行"></th>`:'';
+      function renderHead(){table.dataset.action=action;const two=groups.length>0,selTh=action==='select'?`<th scope="col" class="tb-sel"${two?' rowspan="2"':''}><input type="checkbox" data-k="all" aria-label="全选当前 ${rows.length} 行"></th>`:'';
         if(!two){thead.innerHTML=`<tr>${selTh}${cols.map(c=>headCell(c)).join('')}</tr>`;}
         else{let r1='',r2='',i=0;while(i<cols.length){const c=cols[i],g=gOf(c);if(!g){r1+=headCell(c,' rowspan="2"');i++;continue;}
             r1+=`<th scope="colgroup" colspan="${g.cols.length}" id="${gid(g)}" class="gh g-${g.tone||'a'}">${g.label}</th>`;g.cols.forEach(id=>{r2+=headCell(cols.find(x=>x.id===id));});i+=g.cols.length;}
@@ -300,7 +406,7 @@
         if(o.total){const t=o.total(rows,val);tfoot.innerHTML=t?`<tr class="tb-total">${action==='select'?'<td class="tb-sel"></td>':''}${cols.map(c=>c===rh?`<th scope="row"${groups.length?` id="${cap}-total"`:''}>${t[c.id]??'合计'}</th>`:`<td class="${[c.num?'num':'',c.type==='bar'?'barcol':'',gOf(c)?'g g-'+(gOf(c).tone||'a'):''].join(' ').trim()}"${groups.length?` headers="${cap}-total ${gOf(c)?gid(gOf(c))+' ':''}${hid(c)}"`:''}>${t[c.id]??''}</td>`).join('')}</tr>`:'';}
         if(before){trList.forEach(tr=>{const b=before.get(tr);if(b===undefined)return;const dy=b-tr.getBoundingClientRect().top;if(!dy)return;tr.style.transition='none';tr.style.transform=`translateY(${dy}px)`;});
           tbody.getBoundingClientRect();trList.forEach(tr=>{if(!tr.style.transform)return;tr.style.transition='transform .42s cubic-bezier(.2,.7,.2,1)';tr.style.transform='';});}
-        paintSel();scrollable();o.onRender&&o.onRender();}
+        paintSel();viewport.fit();o.onRender&&o.onRender();}
       function paintSel(){const all=thead.querySelector('[data-k="all"]');if(all){const n=sel.size,t=rows.length;all.checked=n>0&&n===t;all.indeterminate=n>0&&n<t;all.setAttribute('aria-label',`全选当前 ${t} 行（已选 ${n}）`);}
         tbody.querySelectorAll('tr').forEach(tr=>{const s=sel.has(keyOf(tr));tr.classList.toggle('is-sel',s);const cb=tr.querySelector('[data-k="sel"]');if(cb)cb.checked=s;});}
       const saySel=()=>say(root,sel.size?`已选 ${sel.size} 行`:'已取消全部选择');   // ticking a row changes no focus, so say it
@@ -321,11 +427,9 @@
           case 'Enter':if(action==='inspect')return;e.preventDefault();e.stopPropagation();act(tr,'key');return;
           case ' ':if(action!=='select'&&action!=='filter')return;e.preventDefault();e.stopPropagation();act(tr,'key');return;default:return;}
         e.preventDefault();e.stopPropagation();list.forEach(t=>t.tabIndex=-1);list[j].tabIndex=0;list[j].focus();});
-      // Scroll container is focusable only when it actually scrolls (Adrian Roselli).
-      function scrollable(){const s=wrap.scrollWidth>wrap.clientWidth+1;if(s){wrap.setAttribute('tabindex','0');wrap.setAttribute('role','region');wrap.setAttribute('aria-labelledby',cap);}else{wrap.removeAttribute('tabindex');wrap.removeAttribute('role');wrap.removeAttribute('aria-labelledby');}wrap.classList.toggle('scrolls',s);}
       observers.get(host)?.disconnect();
-      const observer=new ResizeObserver(scrollable);
-      observers.set(host,observer);observer.observe(wrap);
+      const viewport=tableViewport(wrap,cap);
+      observers.set(host,viewport);
       // five states
       function setState(s){state=s;stack.dataset.state=s;host.querySelectorAll('.tb-layer').forEach(l=>{const vis=l.dataset.layer===(s==='stale'||s==='ok'?'data':s);l.setAttribute('aria-hidden',String(!vis));l.inert=!vis;});
         const stale=host.querySelector('.tb-stale');
@@ -340,8 +444,8 @@
       function setExits(list){const box=host.querySelector('[data-k="exits"]');box.innerHTML=list.map((x,i)=>`<button type="button" class="fk-btn" data-i="${i}">${x.label}</button>`).join('');box.querySelectorAll('[data-i]').forEach(b=>b.addEventListener('click',()=>list[+b.dataset.i].run()));}
       function update(next,{animate=false,keepPage=false}={}){rows=next;if(!keepPage)page=0;const keys=new Set(rows.map(o.key));sel=new Set([...sel].filter(k=>keys.has(k)));computeDisplay();renderRows(animate);if(!rows.length&&state==='ok')setState('empty');else if(rows.length&&state==='empty')setState('ok');}
       function setAction(a){action=a;sel.clear();host.querySelectorAll('colgroup').forEach(c=>c.remove());if(groups.length&&o.colgroup!==false){/* rebuild colgroups with/without select column */const cg=[];if(a==='select')cg.push('<colgroup><col class="c-sel"></colgroup>');let i=0;while(i<cols.length){const g=gOf(cols[i]);if(g){cg.push(`<colgroup span="${g.cols.length}" class="g-${g.tone||'a'}"></colgroup>`);i+=g.cols.length;}else{cg.push('<colgroup><col></colgroup>');i++;}}table.querySelector('caption').insertAdjacentHTML('afterend',cg.join(''));}
-        trs.clear();renderHead();renderRows();table.dataset.action=a;}
-      computeDisplay();renderHead();renderRows();table.dataset.action=action;setState('ok');
+        trs.clear();renderHead();renderRows();}
+      computeDisplay();renderHead();renderRows();setState('ok');
       return {el:table,host,update,setAction,setState,setExits,sort:()=>({...sort}),setSort(s){sort={by:s?.by||null,dir:s?.dir||null};renderHead();renderRows();},
         selected:()=>[...sel],clearSelection(){sel.clear();paintSel();saySel();o.onSelect?.([]);},setFilterOn(k){on=new Set(k);renderRows();},rows:()=>rows,
         lookup(el){if(el.tagName!=='TR'||!tbody.contains(el))return null;const r=rowOf(el);return r?{el,read:()=>o.read?o.read(r):null}:null;},

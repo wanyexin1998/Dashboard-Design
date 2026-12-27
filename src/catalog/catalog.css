@@ -1,6 +1,6 @@
 /* Chart Studies 02 — paper, pine and brass */
 :root{--pine:#125642;--tint:#e2ebe1;--brass:#d69e24}
-.topbar{height:68px;background:rgb(245 245 239 / .96)}
+.topbar{height:68px;background:var(--paper);backdrop-filter:none}
 .brand,.index-open,.card-actions,.save-study,.card-replay{display:flex;align-items:center}
 .brand{font-size:20px;white-space:nowrap;letter-spacing:-.5px}
 .brand svg{width:34px;margin-right:10px}
@@ -38,6 +38,7 @@ h1 em{font-style:normal;color:var(--pine)}
 #collection-count{font-size:12px;letter-spacing:.3px;font-weight:600;color:var(--pine)}
 .specimen[hidden]{display:none!important}
 .specimen-shell{box-shadow:0 2px 3px #132e2608,0 8px 20px -14px #132e2640}
+.specimen:not(.ftt-spec) .specimen-shell{contain:layout paint style}
 .card-title{margin:0;font-size:15px;font-weight:600;gap:10px}
 .card-title small{font:600 11px ui-monospace,monospace;border:1px solid var(--c-outline);color:var(--c-text-2);padding:4px 6px;border-radius:6px}
 .card-title span,.card-replay,.eyebrow{font-size:11px}
@@ -149,6 +150,11 @@ html:has(#catalog[open]){overflow:hidden}
   .with-detail .card-top{grid-column:1/-1}
   .with-detail .chart-detail{display:flex;flex-direction:column;justify-content:space-between;gap:10px;padding:0 28px;margin-block:24px;border-left:1px solid var(--c-divider);font-variant-numeric:tabular-nums}
   .chart-detail table{border-collapse:collapse;width:100%;font-size:12px;text-align:right}
+  /* "刚好达标" is wider than the numeric gaps. Anchor the columns so
+     crossing a daily value never shifts the next seven readings. */
+  #goal .chart-detail table{table-layout:fixed;font-variant-numeric:tabular-nums}
+  #goal .chart-detail thead th:first-child{width:14%}
+  #goal .chart-detail thead th:nth-child(2),#goal .chart-detail thead th:nth-child(3){width:22%}
   .chart-detail caption{text-align:left;font-size:14px;font-weight:600;margin-bottom:14px}
   .chart-detail th,.chart-detail td{font-weight:500;padding:7px 6px;white-space:nowrap}
   .chart-detail th:first-child{text-align:left}
