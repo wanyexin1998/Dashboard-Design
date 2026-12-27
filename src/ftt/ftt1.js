@@ -317,9 +317,22 @@
       if(nav.hidden||e.target!==wrap||e.altKey||e.metaKey||e.ctrlKey||e.shiftKey)return;
       if(e.key==='ArrowLeft'||e.key==='ArrowRight'){e.preventDefault();turn(e.key==='ArrowRight');}
     });
-    const observer=new ResizeObserver(fit);
+    // Showing the controls changes the height of the card and grid, which
+    // are also observed. Never write to those ancestors during RO delivery.
+    // Rendering rows or activating a tab still fits before the first paint.
+    let resizeFrame=0;
+    const observer=new ResizeObserver(()=>{
+      if(resizeFrame)return;
+      resizeFrame=requestAnimationFrame(()=>{
+        resizeFrame=0;
+        if(wrap.isConnected)fit();
+      });
+    });
     observer.observe(wrap);observer.observe(table);
-    return {fit,disconnect:()=>observer.disconnect()};
+    return {fit,disconnect(){
+      observer.disconnect();
+      if(resizeFrame)cancelAnimationFrame(resizeFrame);
+    }};
   }
 
   /* ---------- 8 · TableKit: columns → rows, cell grammar, three-state sort, row actions, pages, five states ---------- */
@@ -446,7 +459,7 @@
       function setAction(a){action=a;sel.clear();host.querySelectorAll('colgroup').forEach(c=>c.remove());if(groups.length&&o.colgroup!==false){/* rebuild colgroups with/without select column */const cg=[];if(a==='select')cg.push('<colgroup><col class="c-sel"></colgroup>');let i=0;while(i<cols.length){const g=gOf(cols[i]);if(g){cg.push(`<colgroup span="${g.cols.length}" class="g-${g.tone||'a'}"></colgroup>`);i+=g.cols.length;}else{cg.push('<colgroup><col></colgroup>');i++;}}table.querySelector('caption').insertAdjacentHTML('afterend',cg.join(''));}
         trs.clear();renderHead();renderRows();}
       computeDisplay();renderHead();renderRows();setState('ok');
-      return {el:table,host,update,setAction,setState,setExits,sort:()=>({...sort}),setSort(s){sort={by:s?.by||null,dir:s?.dir||null};renderHead();renderRows();},
+      return {el:table,host,update,fit:viewport.fit,setAction,setState,setExits,sort:()=>({...sort}),setSort(s){sort={by:s?.by||null,dir:s?.dir||null};renderHead();renderRows();},
         selected:()=>[...sel],clearSelection(){sel.clear();paintSel();saySel();o.onSelect?.([]);},setFilterOn(k){on=new Set(k);renderRows();},rows:()=>rows,
         lookup(el){if(el.tagName!=='TR'||!tbody.contains(el))return null;const r=rowOf(el);return r?{el,read:()=>o.read?o.read(r):null}:null;},
         reset(){sort={by:o.sort?.by||null,dir:o.sort?.dir||null};page=0;sel.clear();on=new Set(o.filterOn||[]);setState('ok');renderHead();renderRows();}};

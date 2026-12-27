@@ -38,7 +38,11 @@
         <div data-p="detail"><div data-k="table"></div></div></div>
       <p class="ftt-note">按 ← → 切换面板，Home / End 跳到首尾，Tab 进入内容区。<b>复制链接即可保留当前页签。</b></p>`;
     const list=qk(root,'list'),tabs=[...list.children],panels=[...qk(root,'panels').children];
-    const TK1=TK.create(list,{tabs,panels,activation:'auto',...tabHash(KEY,()=>IDS),onSelect:i=>{say(root,`${NAMES[i]}页签`);if(IDS[i]==='trend')drawTrend();}});
+    const TK1=TK.create(list,{tabs,panels,activation:'auto',...tabHash(KEY,()=>IDS),onSelect:i=>{
+      say(root,`${NAMES[i]}页签`);
+      if(IDS[i]==='trend')drawTrend();
+      if(IDS[i]==='detail')tbl.fit();
+    }});
     // Trend: drawn at its real pixel width (viewBox = rendered size), so labels stay 9–10px at any width.
     const svg=qk(root,'trend'),plot=qk(root,'plot'),G={L:34,R:630,T:16,B:222,H:248};let trendBars=[];
     const bw=()=>(G.R-G.L)/22;

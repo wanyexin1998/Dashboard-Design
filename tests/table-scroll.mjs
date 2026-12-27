@@ -11,10 +11,31 @@ try {
   });
   const errors=[];
   page.on('pageerror',e=>errors.push(e.stack));
+  // Chromium does not consistently surface ResizeObserver warnings through
+  // pageerror. Capture ErrorEvents in the document itself as well.
+  await page.addInitScript(()=>{
+    window.tableResizeErrors=[];
+    window.addEventListener('error',e=>{
+      if(e.message?.includes('ResizeObserver'))window.tableResizeErrors.push(e.message);
+    });
+  });
   const settle=()=>page.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done))));
   await page.goto(url(PAGE));
   await page.waitForSelector('#tbl_compare .tb-wrap');
-  await page.locator('#tab_line [data-id=detail]').click();
+  // Navigation must be ready as soon as the formerly hidden panel opens,
+  // without a second layout that makes the table jump under the pointer.
+  const pane=page.locator('#tab_line [data-id=detail]');
+  const firstHeight=await pane.evaluate(button=>{
+    button.click();
+    const section=button.closest('article');
+    return section.querySelector('.tb-pan').hidden?0:section.offsetHeight;
+  });
+  assert.ok(firstHeight>0,'the first frame contains the column controls');
+  await settle();
+  assert.equal(await page.locator('#tab_line').evaluate(el=>el.offsetHeight),firstHeight);
+  await page.locator('#tab_line [data-id=overview]').click();
+  await settle();
+  await pane.click();
   await page.locator('#tbl_detail [data-choice=select]').click();
   await settle();
 
@@ -154,6 +175,7 @@ try {
   await page.locator('#tbl_detail .g-gran [data-choice=day]').click();
   await page.locator('[data-theme-choice=light]').click();
   for(const width of [320,390,1320])await walk(width,true);
+  assert.deepEqual(await page.evaluate(()=>window.tableResizeErrors),[]);
   assert.deepEqual(errors,[]);
   console.log('table scroll GREEN');
 } finally {
