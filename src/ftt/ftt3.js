@@ -225,8 +225,11 @@
         qk(root,'exits').innerHTML=ex.map((x,i)=>`<button type="button" class="fk-btn" data-i="${i}">${x.l}</button>`).join('');
         qk(root,'exits').querySelectorAll('[data-i]').forEach(b=>b.addEventListener('click',()=>{ex[+b.dataset.i].run();requestAnimationFrame(()=>tIn.focus());}));}
     }
-    let sayT=0;
-    function commit(quiet){Hash.set(KEY,st.region===DEF.region&&st.t===DEF.t?null:`${st.region}~${st.t}`);render();clearTimeout(sayT);sayT=setTimeout(()=>say(root,cur.hit.length?`符合 ${cur.hit.length} 天，合计 ${WU(cur.rev)}`:'没有符合条件的日子，已给出三条出路'),quiet?500:0);}
+    function commit(quiet){
+      Hash.set(KEY,st.region===DEF.region&&st.t===DEF.t?null:`${st.region}~${st.t}`);
+      render();
+      say(root,cur.hit.length?`符合 ${cur.hit.length} 天，合计 ${WU(cur.rev)}`:'没有符合条件的日子，已给出三条出路',quiet?500:40);
+    }
     AsOf.on(render);
     root.inspector={targets:[{el:qk(root,'res'),read:()=>({title:'结果条',rows:[['符合天数',`${cur.hit.length} / ${cur.E} 天`],['合计',text(cur.rev,'amount')],['占区间',P(cur.tot?cur.rev/cur.tot:0)]],foot:'区间 = 9/1 至截至日；区域为「全部」时用逐日总营收'})},
       ...cells.map((c,i)=>({el:c,read:()=>{const d=i+1;return d>cur.E?{title:`9 月 ${d} 日`,rows:[['状态','截至日之后，暂无数据']]}:{title:`9 月 ${d} 日 · ${st.region==='all'?'全部区域':regName(st.region)}`,rows:[['营收',text(dayRev(d),'amount')],['阈值',st.t+' 万元'],['结果',dayRev(d)>=st.t?'符合':'不符合']]};}}))],placeholder:'轻点结果条或任一天查看读数'};
@@ -281,7 +284,7 @@
     let summaryWeeks=[];
     const wd=1800/(22+8*.75),we=wd*.75;
     qk(root,'note').innerHTML=`<b>日目标按星期加权</b>（周末 0.75：9 月工作日 ${W(wd)} 万、周末 ${W(we)} 万）。若按平均日目标 60 万判定，9 月的红点全部落在周六日——那是星期规律，不是经营问题。`;
-    qk(root,'asof').addEventListener('click',()=>{if(parts(day).m!==9)return;AsOf.set(parts(day).d);qk(root,'latest').focus({preventScroll:true});say(root,`截至日已设为 ${md(day)}，筛选、页签、表格与 K04、K05 已按该日重算`);});
+    qk(root,'asof').addEventListener('click',()=>{if(parts(day).m!==9)return;AsOf.set(parts(day).d,{report:false});qk(root,'latest').focus({preventScroll:true});say(root,`截至日已设为 ${md(day)}，筛选、页签、表格与 K04、K05 已按该日重算`);});
     qk(root,'latest').addEventListener('click',()=>{AsOf.set(22);Hash.set(KEY,null,{push:false});day=AsOf.key();cal.set({value:day,focus:day});paint();cal.focus();});
     AsOf.on(()=>{if(day>AsOf.key())day=AsOf.key();cal.set({value:day,focus:day});paint();});
     const wkLookup=el=>{if(!el.classList.contains('fk-wk'))return null;const w=summaryWeeks[+el.dataset.w];if(!w)return null;return {el,read:()=>({title:`${md(w.days[0])}–${md(w.days[w.days.length-1])} 这一周`,rows:w.days.map(k=>[`${md(k)} 周${WDN[wday(k)]}`,`${W(dayAt(k).rev)} 万 · ${STL[dayStatus(k)]}`]),foot:'日目标按星期加权；周末权重 0.75'})};};

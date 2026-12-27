@@ -67,6 +67,7 @@ npm run test:a11y                # 桌面 / 手机，axe 检查页面和日历�
 node tests/offline.mjs           # 受限文档、零网络请求
 node tests/data-states.mjs       # 多选、跨页、跨卡、异步状态、逐格读数
 node tests/calendar.mjs          # 逐个截至日复算两张表，检查日期边界与分享链接
+node tests/announcements.mjs     # 九组操作的播报次数、来源与内容，含快速切换和重播
 node tests/overlays.mjs          # 日期、下拉、级联、抽屉与溢出菜单
 node tests/readout/sampling.mjs  # 合并同帧悬停、优先处理键盘操作、复用对照表
 npm run test:full                # 常规验收 + axe + 读数浮层扫动与 6 倍降速开销（含帧回调）

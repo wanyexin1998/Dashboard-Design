@@ -26,6 +26,7 @@ const suites = [
   ['键盘焦点环（键盘有、指针无）', [T('kbd.mjs'), PAGE], s => count(s, /^PASS /gm) >= 12 && count(s, /^FAIL /gm) === 0],
   ['宿主 console 没有 assert 时 51 张卡照常建出', [T('noassert.mjs'), PAGE], s => /"cards":51,"empty":0/.test(s) && /errors: none/.test(s)],
   ['第一阶段收尾修复回归（地址后退、选择顺序、截至日、播报、胶囊…）', [T('regress.mjs'), PAGE], s => /pass \d+ fail 0\b/.test(s) && /errors: none/.test(s)],
+  ['单卡重播、整页重播、截至日和快速切换只播报一次', [T('announcements.mjs')], s => /announcements GREEN/.test(s)],
   ['读数浮层：同帧采样、键盘优先、目标线表格复用', [T('readout/sampling.mjs')], s => /sampling GREEN/.test(s)],
   ['读数浮层：点击后移出 / 卡内空白持续移动都会关闭', [T('readout/loop2.mjs'), PAGE], s => /\bGREEN\b/.test(s)],
   ['读数浮层：触屏固定、点外关闭，窄屏停靠区保留读数', [T('readout/touch.mjs'), PAGE], s => /\bGREEN\b/.test(s)],

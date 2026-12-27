@@ -7,7 +7,9 @@
   const N=v=>nf(Math.round(v));
   const P=(v,d=1)=>K.fmt(v,'rate',{d}).num;
   const aov=(rev,ord)=>ord?rev*1e4/ord:null;
-  function say(root,msg){const live=root.querySelector(':scope > .sr-only[role="status"]');if(!live)return;live.textContent='';setTimeout(()=>{live.textContent=msg;},40);}
+  function say(root,msg,delay){
+    ChartKit.announce(root.querySelector(':scope > .sr-only[role="status"]'),msg,delay);
+  }
   function bar(en,name,right=''){return `<div class="ftt-bar"><span class="eyebrow">${en}<b>${name}</b></span>${right?`<div class="ftt-bar-end">${right}</div>`:''}</div>`;}
   const seg=(label,choices,active,cls='')=>`<div class="segmented ${cls}" role="group" aria-label="${label}">${choices.map(([id,name])=>`<button type="button" data-choice="${id}" aria-pressed="${id===active}">${name}</button>`).join('')}</div>`;
   function segWire(host,fn){const bs=[...host.querySelectorAll('[data-choice]')];const set=id=>bs.forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.choice===id)));bs.forEach(b=>b.addEventListener('click',()=>{set(b.dataset.choice);fn(b.dataset.choice);}));return set;}

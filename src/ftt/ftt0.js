@@ -108,8 +108,17 @@
       return d>=1&&d<=22?d:22;
     }
     let day=dayFromHash(Hash.get('asof'));const subs=[];
-    function set(d,{silent=false}={}){d=Math.max(1,Math.min(22,d|0));if(d===day)return;day=d;if(!silent)Hash.set('asof',d===22?null:'09'+pad(d));
-      subs.forEach(fn=>fn(day));document.dispatchEvent(new CustomEvent('chart-asof',{detail:{day,key:key(2026,9,day)}}));}
+    function set(d,{silent=false,report=true}={}){
+      d=Math.max(1,Math.min(22,d|0));
+      if(d===day)return;
+      day=d;
+      if(!silent)Hash.set('asof',d===22?null:'09'+pad(d));
+      ChartKit.updateSilently(document,()=>{
+        subs.forEach(fn=>fn(day));
+        document.dispatchEvent(new CustomEvent('chart-asof',{detail:{day,key:key(2026,9,day)}}));
+      });
+      if(report)ChartKit.announce(document.getElementById('page-status'),`联动数据截至 9/${day}，筛选、页签、表格与 K04、K05 已按该日重算`);
+    }
     Hash.on('asof',v=>set(dayFromHash(v),{silent:true}));
     // A shared link can open on an earlier as-of date. Modules outside this one only hear the event (K04 / K05),
     // so announce the starting date once the page has been built.

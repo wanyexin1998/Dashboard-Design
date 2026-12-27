@@ -63,7 +63,7 @@ addEventListener("keydown",function(e){if(e.key==="Shift"||e.key==="Control"||e.
 <main>
 <section class="intro"><div><div class="kicker">CHART STUDIES　/　VOL. 02</div><h1>让数据的变化，<em>看得见。</em></h1><p>探索 51 个可交互的数据组件，切换主题，点选或拖动图形查看读数。</p></div><div class="intro-aside" aria-label="模板概览"><div class="stat"><svg viewBox="0 0 72 34" aria-hidden="true" fill="none" stroke="currentColor"><path d="M4 28V20M16 28V12M28 28V17M40 28V6M52 28V11M64 28V4" stroke-width="7" stroke-linecap="round"/></svg><strong>15</strong><span>图表组件</span></div><div class="stat"><svg viewBox="0 0 72 34" aria-hidden="true" fill="none" stroke="currentColor"><path d="M2 30 18 15 29 21 43 5 54 12 67 4" stroke-width="3" stroke-linejoin="round"/><circle cx="67" cy="4" r="4" fill="#d69e24" stroke="none"/></svg><strong>14</strong><span>指标组件</span></div><div class="stat"><svg viewBox="0 0 72 34" aria-hidden="true" fill="none" stroke="currentColor"><path d="M2 7h68M2 17h68M2 27h68" stroke-width="2"/><path d="M12 7h12M45 17h12M23 27h12" stroke-width="7" stroke-linecap="round"/></svg><strong>22</strong><span>筛选 · 页签 · 表格</span></div></div></section>
 <section id="collection" aria-label="图表组件总览">
-<div class="toolbar"><div class="filters" role="group" aria-label="图表分类"><button class="filter" data-filter="all" aria-pressed="true">全部组件<small>51</small></button><button class="filter" data-filter="progress" aria-pressed="false">进度与目标<small>03</small></button><button class="filter" data-filter="time" aria-pressed="false">时间与趋势<small>07</small></button><button class="filter" data-filter="share" aria-pressed="false">组成与分类<small>03</small></button><button class="filter" data-filter="structure" aria-pressed="false">结构与策略<small>02</small></button><button class="filter" data-filter="kpi" aria-pressed="false">指标与概览<small>14</small></button><button class="filter" data-filter="filter" aria-pressed="false">筛选与查询<small>11</small></button><button class="filter" data-filter="tabs" aria-pressed="false">切换与导航<small>06</small></button><button class="filter" data-filter="table" aria-pressed="false">表格与明细<small>05</small></button></div><div class="tools"><div class="collection-meta"><span id="collection-count" role="status">共 51 个组件</span><span class="meta-right"><span class="asof-pill" id="asof-pill" title="影响筛选、页签、表格及 K04、K05" role="status">数据截至 <b>9/22</b></span><span class="status-pill"><i class="status-dot" aria-hidden="true"></i>可交互 · 示例数据</span></span></div><div class="theme-switch" role="group" aria-label="图表底色"><button type="button" data-theme-choice="dark" aria-pressed="true"><i class="ts-dark" aria-hidden="true"></i>深色</button><button type="button" data-theme-choice="light" aria-pressed="false"><i class="ts-light" aria-hidden="true"></i>浅色</button></div><label class="motion-toggle"><input id="reduce-motion" type="checkbox">减少动态效果</label><button class="replay-all" id="replay-all">重播全部</button></div></div>
+<div class="toolbar"><div class="filters" role="group" aria-label="图表分类"><button class="filter" data-filter="all" aria-pressed="true">全部组件<small>51</small></button><button class="filter" data-filter="progress" aria-pressed="false">进度与目标<small>03</small></button><button class="filter" data-filter="time" aria-pressed="false">时间与趋势<small>07</small></button><button class="filter" data-filter="share" aria-pressed="false">组成与分类<small>03</small></button><button class="filter" data-filter="structure" aria-pressed="false">结构与策略<small>02</small></button><button class="filter" data-filter="kpi" aria-pressed="false">指标与概览<small>14</small></button><button class="filter" data-filter="filter" aria-pressed="false">筛选与查询<small>11</small></button><button class="filter" data-filter="tabs" aria-pressed="false">切换与导航<small>06</small></button><button class="filter" data-filter="table" aria-pressed="false">表格与明细<small>05</small></button></div><div class="tools"><div class="collection-meta"><span id="collection-count" role="status">共 51 个组件</span><span class="meta-right"><span class="asof-pill" id="asof-pill" title="影响筛选、页签、表格及 K04、K05">数据截至 <b>9/22</b></span><span class="status-pill"><i class="status-dot" aria-hidden="true"></i>可交互 · 示例数据</span></span></div><div class="theme-switch" role="group" aria-label="图表底色"><button type="button" data-theme-choice="dark" aria-pressed="true"><i class="ts-dark" aria-hidden="true"></i>深色</button><button type="button" data-theme-choice="light" aria-pressed="false"><i class="ts-light" aria-hidden="true"></i>浅色</button></div><label class="motion-toggle"><input id="reduce-motion" type="checkbox">减少动态效果</label><button class="replay-all" id="replay-all">重播全部</button></div></div>
 
 <div id="demo-grid" class="demo-grid"></div>
 </section>
@@ -78,7 +78,7 @@ addEventListener("keydown",function(e){if(e.key==="Shift"||e.key==="Control"||e.
 <section id="metrics" class="reference"><div class="section-row"><div><div class="kicker">03 / METRIC RULES</div><h2 class="section-title">先说清是什么，再说好不好。</h2></div><p>指标卡与指标面板共用一套数字格式、涨跌语义与判定规则。</p></div><div class="token-grid"><div class="token-group"><h3>FORMAT / 数字格式</h3><ul class="token-list"><li><span>金额 ≥ 1 万 / ≥ 1 亿</span><b>1,286.4 万 · 1.15 亿</b></li><li><span>计数</span><b>2,418 · ≥ 1 万写 4.8 万</b></li><li><span>比率 / 比率之差</span><b>38.4% · +1.2pp</b></li><li><span>负数 / 空值</span><b>−3.5%（U+2212）· — 并写原因</b></li><li><span>同一张卡的金额</span><b>按最大值统一单位</b></li><li><span>卡面 / 读数浮层</span><b>简写 / 全值</b></li></ul></div><div class="token-group"><h3>POLARITY / 涨跌语义</h3><ul class="token-list"><li><span>箭头</span><b>表方向 ↑ ↓ →</b></li><li><span>颜色</span><b>表好坏：绿向好 · 红向差</b></li><li><span>减少为好</span><b>退款率下降显示为绿</b></li><li><span>中性指标</span><b>只标方向，不着色</b></li><li><span>|变化| &lt; 0.05</span><b>持平</b></li><li><span>对比口径</span><b>最多两个：环比 + 同比</b></li></ul></div><div class="token-group"><h3>STATUS / 判定</h3><ul class="token-list"><li><span>累计型（营收、订单）</span><b>达成率 vs 时间进度</b></li><li><span>超前 / 持平 / 滞后</span><b>差 ≥ 0.5pp 才算超前或滞后</b></li><li><span>阈值型</span><b>按原始值判档</b></li><li><span>状态胶囊</span><b>图标 + 文字 + 颜色</b></li><li><span>主数值</span><b>始终是当期，不随悬浮</b></li><li><span>未满周期</span><b>浅色虚线，或改用日均</b></li></ul></div></div></section>
 <section id="query" class="reference"><div class="section-row"><div><div class="kicker">04 / QUERY RULES</div><h2 class="section-title">条件从哪来，就回到哪去。</h2></div><p>筛选、页签与表格共用一份筛选状态、一套地址序列化和同一组单元格语法。</p></div><div class="token-grid"><div class="token-group"><h3>FILTERS / 筛选</h3><ul class="token-list"><li><span>生效</span><b>单控件即时 · 抽屉批量应用</b></li><li><span>时间</span><b>联动组件共用截至日 · 卡内定口径</b></li><li><span>单击图表</span><b>选中 + 联动 · 看板级开关默认开</b></li><li><span>联动与筛选</span><b>取交集，来源图不过滤自己</b></li><li><span>级联</span><b>全路径匹配</b></li><li><span>空结果</span><b>写原因 + 三条出路</b></li></ul></div><div class="token-group"><h3>TABS / 页签</h3><ul class="token-list"><li><span>页面级 / 卡内</span><b>下划线 / 药丸</b></li><li><span>切内容 / 切参数</span><b>页签 / 分段控件</b></li><li><span>激活</span><b>内容在页内即切 · 要取数按 Enter</b></li><li><span>层级</span><b>最多两层</b></li><li><span>放不下</span><b>滚动 + 渐隐 + 更多菜单</b></li><li><span>地址</span><b>#!t01=trend&amp;f04=…</b></li></ul></div><div class="token-group"><h3>TABLES / 表格</h3><ul class="token-list"><li><span>数值</span><b>右对齐，表头也右对齐</b></li><li><span>排序</span><b>默认 → 降序 → 升序 → 默认</b></li><li><span>行点击</span><b>只读 / 下钻 / 勾选 / 联动</b></li><li><span>列组</span><b>真跨列 + headers 关联</b></li><li><span>长表</span><b>≤ 50 行整表，超出 20 行分页</b></li><li><span>合计</span><b>由显示值相加，不手填</b></li></ul></div></div></section>
 <footer class="foot"><span>CHART STUDIES / 2026<br>独立交互参考 · 使用固定示例数据</span><a href="视频图表设计蒸馏.md">阅读完整设计规范</a></footer>
-</main><div class="toast" id="toast" role="status" hidden></div>
+</main><div class="toast" id="toast" aria-hidden="true" hidden></div><div id="page-status" class="sr-only" role="status" aria-atomic="true"></div>
 <script>/* Shared SVG and animation primitives. No network or external dependencies. */
 window.ChartDemos = window.ChartDemos || {};
 window.ChartKit = (() => {
@@ -91,6 +91,28 @@ window.ChartKit = (() => {
     try{return fn();}finally{owner=before;initializing=wasInitial;}
   }
   function finish(root){for(const [key,job] of [...jobs])if(owners.get(key)===root){cancelAnimationFrame(job.id);jobs.delete(key);job.finish();}}
+  // Rendering linked cards is one action. Suppress their intermediate
+  // summaries and cancel delayed notices superseded by the new state.
+  const notices=new Map();
+  let quiet=false;
+  function updateSilently(root,render){
+    for(const [region,timer] of notices){
+      if(root.contains(region)){clearTimeout(timer);notices.delete(region);}
+    }
+    const previous=quiet;
+    quiet=true;
+    try{return render();}finally{quiet=previous;}
+  }
+  function announce(region,message,delay=40){
+    if(!region||quiet)return;
+    clearTimeout(notices.get(region));
+    region.textContent='';
+    notices.set(region,setTimeout(()=>{
+      notices.delete(region);
+      // A keyboard readout can have taken over the same status region.
+      if(region.isConnected&&!region.textContent&&!region.closest('[hidden]'))region.textContent=message;
+    },delay));
+  }
   const preference = matchMedia('(prefers-reduced-motion: reduce)');
   let manualReduce = preference.matches;
   function reduced(){ return manualReduce; }
@@ -184,7 +206,7 @@ window.ChartKit = (() => {
   // SVG text is drawn in viewBox units. Keep chart labels readable at the
   // actual drawing size, including the two-column tablet breakpoint.
   const labelFloor=scale=>scale>0?Math.min(18,10.5/scale):0;
-  return {s,paint,tone,animate,reduced,setReduced,arc,onKey,scope,finish,detailTable,labelFloor,clamp:(n,a,b)=>Math.min(b,Math.max(a,n))};
+  return {s,paint,tone,animate,reduced,setReduced,arc,onKey,scope,finish,announce,updateSilently,detailTable,labelFloor,clamp:(n,a,b)=>Math.min(b,Math.max(a,n))};
 })();
 
 
@@ -1676,7 +1698,10 @@ window.ChartInspector=(()=>{
     catch(err){chartRoot.replaceChildren();const note=document.createElement('p');note.className='card-error';note.setAttribute('role','status');note.textContent='这个组件没能加载（'+((err&&err.message)||err)+'），其它组件不受影响。';chartRoot.appendChild(note);
       try{const c=typeof console==='undefined'?null:console,f=c&&(c.error||c.log);if(typeof f==='function')f.call(c,'['+id+']',err);}catch(e){}
       instances[id]={reset(){}};return;}
-    instances[id]={reset(){inspector.reset();ChartKit.scope(chartRoot,()=>instance.reset());}};
+    instances[id]={reset(){
+      inspector.reset();
+      ChartKit.updateSilently(chartRoot,()=>ChartKit.scope(chartRoot,()=>instance.reset()));
+    }};
     labelObserver.observe(article);
     article.addEventListener('click',()=>requestAnimationFrame(()=>fitLabels(article)));
     article.addEventListener('keydown',()=>requestAnimationFrame(()=>fitLabels(article)));
@@ -1710,6 +1735,16 @@ window.ChartInspector=(()=>{
   setTheme(document.documentElement.getAttribute('data-chart-theme')==='light'?'light':'dark',false);
   themeButtons.forEach(b=>b.addEventListener('click',()=>setTheme(b.dataset.themeChoice,true)));
   const reduce=document.querySelector('#reduce-motion');reduce.checked=ChartKit.reduced();reduce.addEventListener('change',()=>ChartKit.setReduced(reduce.checked));
-  let toastTimer;document.querySelector('#replay-all').addEventListener('click',()=>{Object.values(instances).forEach(instance=>instance.reset());grid.querySelectorAll('.specimen').forEach(fitLabels);const toast=document.querySelector('#toast');toast.hidden=false;toast.textContent='已恢复初始状态并重播全部组件';clearTimeout(toastTimer);toastTimer=setTimeout(()=>toast.hidden=true,1800);});
+  let toastTimer;
+  document.querySelector('#replay-all').addEventListener('click',()=>{
+    Object.values(instances).forEach(instance=>instance.reset());
+    grid.querySelectorAll('.specimen').forEach(fitLabels);
+    const toast=document.querySelector('#toast');
+    toast.hidden=false;
+    toast.textContent='已恢复初始状态并重播全部组件';
+    ChartKit.announce(document.querySelector('#page-status'),toast.textContent);
+    clearTimeout(toastTimer);
+    toastTimer=setTimeout(()=>toast.hidden=true,1800);
+  });
 })();
 </script></body></html>
