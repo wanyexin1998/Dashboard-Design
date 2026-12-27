@@ -36,6 +36,9 @@ html = put(html, '/* FTT:BEGIN */', '/* FTT:END */', read('src/ftt/ftt.css').tri
 html = put(html, '/* KPI-JS:BEGIN */', '/* KPI-JS:END */', kpiJs.trim());
 html = put(html, '/* FTT-JS:BEGIN */', '/* FTT-JS:END */', fttJs.trim());
 
+html = put(html, '/* CATALOG:BEGIN */', '/* CATALOG:END */', read('src/catalog/catalog.css').trim());
+html = put(html, '/* CATALOG-JS:BEGIN */', '/* CATALOG-JS:END */', read('src/catalog/catalog.js').trim());
+
 // Every inline script of the finished page must parse (the page template carries the charts, ChartKit and ChartInspector).
 [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].forEach((m, i) => syntax(m[1], `chart-studies.html <script> #${i + 1}`));
 

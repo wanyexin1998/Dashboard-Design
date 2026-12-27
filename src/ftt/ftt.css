@@ -3,7 +3,7 @@
 .specimen.ftt-spec .specimen-shell{flex:1;display:flex;flex-direction:column;overflow:visible}
 .specimen.ftt-spec .card-top{border-radius:var(--radius) var(--radius) 0 0}
 .specimen.ftt-wide{grid-column:1/-1}
-.specimen.fk-raised{position:relative;z-index:30}
+.specimen.fk-raised{position:relative;z-index:15}
 .chart-host.ftt-host{display:flex;flex-direction:column;gap:12px;height:auto!important;min-height:0!important;flex:1}
 .chart-host.ftt-host [data-metric-target]:focus-visible{outline:2px solid var(--c-focus-soft);outline-offset:2px;filter:none}
 .ftt-bar{display:flex;align-items:center;gap:10px;min-height:28px;flex:none;min-width:0;flex-wrap:wrap}
@@ -158,7 +158,7 @@ button.fk-hbar:hover{background:var(--c-hover)}
 .fk-drawer-wrap{position:absolute;inset:0;z-index:20;display:flex;justify-content:flex-end;border-radius:0 0 var(--radius) var(--radius);overflow:hidden}
 .fk-drawer-wrap[hidden]{display:none}
 .fk-scrim{position:absolute;inset:0;background:color-mix(in srgb,var(--c-surface) 55%,transparent)}
-.fk-drawer{position:relative;width:min(360px,100%);height:min(100%,calc(100vh - 96px));scroll-margin:84px 0 12px;background:var(--c-panel);border-left:1px solid var(--c-panel-border);box-shadow:var(--c-shadow);display:flex;flex-direction:column;animation:fk-slide .2s ease-out}
+.fk-drawer{position:relative;width:min(360px,100%);height:min(100%,calc(100vh - 96px));scroll-margin:0 0 12px;background:var(--c-panel);border-left:1px solid var(--c-panel-border);box-shadow:var(--c-shadow);display:flex;flex-direction:column;animation:fk-slide .2s ease-out}
 @keyframes fk-slide{from{transform:translateX(24px);opacity:.4}to{transform:none;opacity:1}}
 .reduce-motion .fk-drawer{animation:none}
 .fk-drawer-h{display:flex;align-items:center;justify-content:space-between;padding:14px 16px 10px;border-bottom:1px solid var(--c-panel-rule)}
@@ -388,7 +388,7 @@ button.fk-hbar:hover{background:var(--c-hover)}
 .fk-rng{display:grid;grid-template-columns:104px minmax(0,1fr);gap:10px}
 .fk-presets{display:grid;align-content:start;gap:2px;border-right:1px solid var(--c-panel-rule);padding-right:8px}
 .fk-presets .fk-opt[aria-pressed="true"]{background:var(--c-inverse);color:var(--c-on-inverse);font-weight:600}
-.fk-cal-grid.range td.sel:not(.edge){border-radius:0}
+.fk-pop .fk-cal-grid td.sel:not(.edge){border-radius:0}
 /* tiles used inside tab panels */
 .ftt-tiles{display:flex;flex-wrap:wrap;gap:10px}
 .ftt-tiles>.ftt-tile{flex:1 1 112px}
@@ -485,7 +485,7 @@ button.fk-hbar:hover{background:var(--c-hover)}
 .tk-scrollpanel.fade-b{-webkit-mask-image:linear-gradient(180deg,#000 calc(100% - 36px),transparent);mask-image:linear-gradient(180deg,#000 calc(100% - 36px),transparent)}
 .tk-share{margin-top:12px}
 .tk-share .tk-mixrow{grid-template-columns:28px minmax(0,1fr)}
-.fk-pop{scroll-margin:84px 0 12px}
+.fk-pop{scroll-margin:0 0 12px}
 .tk-menu.up{top:auto;bottom:calc(100% + 6px)}
 /* a card whose module failed to build says so inside the card (the rest of the page keeps working) */
 .chart-host .card-error{margin:0;padding:28px 24px;font-size:12px;line-height:1.7;color:var(--c-text-3)}
@@ -499,3 +499,85 @@ html[data-input="pointer"] :focus{outline:none!important}
 html[data-input="pointer"] .has-inspector [data-metric-target]:focus-visible{filter:none!important}
 /* readout panel moves with transform on its own compositor layer (position() writes translate3d; left/top stay 0) */
 .metric-panel{left:0;top:0;will-change:transform}
+
+/* Query controls and panels */
+.ftt-host .ftt-note{font-size:11.5px;line-height:1.75;text-wrap:pretty}
+.ftt-host>.ftt-note:last-of-type{margin-top:auto;padding-top:4px}
+.ftt-bar-end,.ftt-panel h4,.ftt-lab,.fk-mx .h{font-size:11px}
+.ftt-panel{padding:15px 16px;border-radius:14px}
+.fk-field,.fk-chip,.fk-btn,.fk-switch,.fk-tag{min-height:32px;font-size:12px}
+.fk-chip,.fk-tag{border-radius:18px}
+.fk-field[aria-expanded=true],.fk-search:focus-within{border-color:var(--s-blue);box-shadow:0 0 0 2px color-mix(in srgb,var(--s-blue) 20%,transparent)}
+.fk-cal-nav,.tk-arrow,.tk-add{min-width:30px;min-height:30px}
+.fk-cal-grid td.latest{box-shadow:inset 0 0 0 1.5px var(--s-blue)}
+.fk-cal-grid td:not(.pad):not(.dis){font-weight:500}
+.fk-opt{min-height:34px;font-size:12px}
+.fk-opt.active{box-shadow:inset 3px 0 var(--s-blue)}
+.fk-pop,.tk-menu{box-shadow:var(--c-shadow);border-radius:14px}
+.fk-tag button{min-width:24px;min-height:24px}
+.fk-hbar{min-height:28px}
+.fk-hbar .track{height:8px}
+.fk-mx .c.off{opacity:1;background:transparent;border-style:dashed}
+.fk-mx .c.off b,.fk-mx .c.off small{color:var(--c-text-4)}
+.fk-steps{gap:9px}
+.fk-step .track{height:10px}
+.fk-drawer-h,.fk-drawer-f{background:var(--c-inset)}
+.fk-strip span{font-size:10px}
+.fk-strip span.hit{box-shadow:inset 0 -3px #0002}
+.fk-read{line-height:1.6}
+/* Tabs share a selection accent, with shape for orientation. */
+.tk-tab{height:38px;font-size:13px}
+.tk-list:not(.tk-pills) .tk-tab[aria-selected=true]{color:var(--s-blue-text)}
+.tk-pills .tk-tab{height:32px;font-size:12px}
+.tk-badge{min-width:19px;height:19px}
+.tk-vert .tk-tab[aria-selected=true]{background:color-mix(in srgb,var(--s-blue) 12%,var(--c-surface))}
+.tk-dyn .tk-tab,.tk-vert .tk-tab{min-height:36px}
+.tk-alert{padding-block:10px}
+.tk-alert:hover{background:var(--c-hover)}
+/* Tables retain pinned row labels and inset totals when scrolled. */
+.tb-wrap{scrollbar-width:thin;scrollbar-color:var(--c-rule) var(--c-inset);overscroll-behavior-inline:contain}
+.tb thead th,.tb .sub,.tb caption.tb-cap{font-size:11px}
+.tb thead th{padding-block:10px;font-weight:550;color:var(--c-text-3)}
+.tb thead th[aria-sort]{color:var(--s-blue-text)}
+.tb tbody td,.tb tbody th,.tb tfoot td,.tb tfoot th{padding-block:11px}
+.tb tbody tr:focus-within>*{background:var(--c-hover)}
+.tb .tb-exp{width:26px;height:26px;margin-block:-4px;background:var(--c-control);border-radius:8px}
+.tb .tb-exp[aria-expanded=true]{color:var(--s-blue-text)}
+.tb tr.member>th,.tb tr.child>th{padding-left:40px}
+.tb tr.member>th:before,.tb tr.child>th:before{content:"";display:inline-block;width:9px;height:7px;border-left:1px solid var(--c-rule);border-bottom:1px solid var(--c-rule);margin-right:8px;vertical-align:3px}
+.tb-wrap.scrolls .tb tbody th,.tb-wrap.scrolls .tb tfoot th{box-shadow:inset -1px 0 var(--c-outline)}
+.tb tfoot tr>*{border-top-color:var(--c-outline)}
+@media(max-width:700px){
+  .ftt-panel{padding:12px}
+  .fk-field,.fk-chip,.fk-btn,.fk-switch,.fk-tag{min-height:34px}
+  .fk-opt{min-height:38px}
+  .ftt-host .ftt-note{font-size:12px}
+  .fk-strip span{font-size:9px}
+  .tb .tb-exp{width:28px;height:28px}
+}
+/* The page already reserves the sticky header in scroll-padding-top. */
+.fk-drawer{height:min(100%,calc(100dvh - 96px))}
+.fk-drawer-b,.fk-list,.tk-menu,.fk-pop{overscroll-behavior:contain}
+.fk-pop{max-height:calc(100dvh - 96px);overflow-y:auto;scrollbar-width:thin}
+.tk-menu{max-height:min(260px,calc(100dvh - 96px))}
+.fk-pop .fk-cal-grid td.sel:not(.edge){color:var(--c-text)}
+.fk-drawer-h button{min-width:32px;min-height:32px}
+@media(max-width:430px){
+  .fk-casc .fk-opt{gap:3px;padding-inline:4px;font-size:12px}
+  .fk-casc .fk-opt .path{margin:0;font-size:10px;white-space:nowrap}
+  .fk-casc .col{padding-right:2px}
+  .fk-casc .col:last-child{padding-right:0}
+  .fk-casc{grid-template-columns:1fr 1fr 1.12fr}
+  .fk-foot{flex-wrap:wrap}
+}
+.ftt-host .segmented button:disabled{color:var(--c-text-3);cursor:not-allowed;opacity:.65;background:transparent}
+#tbl_cross .tb-wrap{scroll-padding-inline-start:108px}
+#tbl_cross td.num:focus-visible{outline:2px solid var(--c-focus);outline-offset:-3px}
+#tbl_cross th.xh{color:var(--s-blue-text)}
+#tbl_detail .tb-ctx.fk-applied{max-height:126px;overflow:auto;scroll-padding:6px}
+#tbl_detail .tb-ctx.fk-applied .x:focus-visible{outline-offset:-2px}
+.tk-vert .tk-axis span:nth-child(2){white-space:normal;line-height:1.6;text-wrap:balance}
+.tk-vert .tk-axis span:first-child,.tk-vert .tk-axis span:last-child{flex:none;line-height:1.6}
+@media(min-width:901px) and (max-width:1100px){
+  .tk-vert{grid-template-columns:92px minmax(0,1fr);gap:14px}
+}

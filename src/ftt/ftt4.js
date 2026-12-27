@@ -29,14 +29,14 @@
   ChartDemos.tab_line=(root,C)=>{
     const IDS=['overview','trend','mix','detail'],NAMES=['总览','趋势','结构','明细'],KEY='t01';
     root.classList.add('ftt-host');
-    root.innerHTML=`${bar('LINE TABS','页面级页签','自动激活 · 选中页签写进地址')}
+    root.innerHTML=`${bar('LINE TABS','页面级页签','所选页签随链接保存')}
       <div class="tk-list" data-k="list">${NAMES.map((n,i)=>`<button type="button" class="tk-tab" data-id="${IDS[i]}">${n}</button>`).join('')}</div>
       <div class="tk-panels" data-k="panels">
         <div data-p="overview"><div data-k="tiles"></div><div class="tk-prog" data-k="prog"></div><ul class="tk-points" data-k="points"></ul></div>
         <div data-p="trend"><svg class="tk-trend" data-k="trend" aria-label="9 月逐日营收柱与 7 日均线"><g data-k="plot"></g></svg><div class="fk-legend" style="margin-top:4px"><span><i class="fk-dot" style="background:var(--s-blue);border-radius:2px"></i>逐日营收</span><span><i class="fk-dot" style="background:var(--s-gold)"></i>7 日均线</span><span data-k="tcap"></span></div></div>
         <div data-p="mix"><div class="tk-mix" data-k="mix"></div></div>
         <div data-p="detail"><div data-k="table"></div></div></div>
-      <p class="ftt-note">页面级切换用下划线：最轻、融入页面；选中用<b>加粗 + 2px 指示条</b>，不只靠颜色。← → 切换并立即显示（内容已在页面里，D2 自动激活）；Home / End 到首尾；Tab 进入面板。刷新或复制链接回到同一页签（D6）。四个面板共用一个最小高度，切换时页面不跳。</p>`;
+      <p class="ftt-note">按 ← → 切换面板，Home / End 跳到首尾，Tab 进入内容区。<b>复制链接即可保留当前页签。</b></p>`;
     const list=qk(root,'list'),tabs=[...list.children],panels=[...qk(root,'panels').children];
     const TK1=TK.create(list,{tabs,panels,activation:'auto',...tabHash(KEY,()=>IDS),onSelect:i=>{say(root,`${NAMES[i]}页签`);if(IDS[i]==='trend')drawTrend();}});
     // Trend: drawn at its real pixel width (viewBox = rendered size), so labels stay 9–10px at any width.
@@ -96,7 +96,7 @@
     root.innerHTML=`${bar('PILL TABS','卡内页签',seg('指标',[['rev','营收'],['ord','订单']],'rev'))}
       <div><div class="tk-pills" data-k="list">${NAMES.map((n,i)=>`<button type="button" class="tk-tab" data-id="${IDS[i]}">${n}</button>`).join('')}</div></div>
       <div data-k="panels" class="tk-pillpanels">${IDS.map(id=>`<div data-p="${id}"><div class="ftt-big tk-sum" data-k="s-${id}"></div><div class="fk-hbars" data-k="b-${id}"></div><div class="tk-mixbars tk-share" data-k="m-${id}"></div></div>`).join('')}</div>
-      <p class="ftt-note">卡内切<b>内容</b>用药丸页签，切<b>参数</b>用右上角的分段控件——两层语义不同，才不会打架；不再往下嵌第三层（D5）。</p>`;
+      <p class="ftt-note">用页签切换分析维度，用右上角的控件切换营收和订单。<b>切换维度时保留当前指标。</b></p>`;
     const list=qk(root,'list'),TK2=TK.create(list,{tabs:[...list.children],panels:[...qk(root,'panels').children],activation:'auto',ink:false,...tabHash(KEY,()=>IDS),onSelect:i=>say(root,`${NAMES[i]}页签`)});
     const setSeg=segWire(root.querySelector('.ftt-bar'),m=>{metric=m;render();say(root,m==='rev'?'按营收':'按订单');});
     function render(){const f=metric==='rev'?W:N,u=metric==='rev'?'万元':'单';
@@ -126,10 +126,10 @@
         {id:'w3',st:'watch',orig:'watch',title:'客单价达成 <b>97.5%</b>',desc:'营收 ÷ 订单目标 5,455 元'},
         {id:'x1',st:'done',orig:'watch',title:'8/31 退款率 <b>2.2%</b> 超上限',desc:'已复核：大促退货，已关闭'},{id:'x2',st:'done',orig:'todo',title:'8/28 华南物流延迟',desc:'承运商已切换，已关闭'}];}
     root.classList.add('ftt-host');
-    root.innerHTML=`${bar('BADGE TABS','徽标页签','徽标只放数量 · 为 0 时隐藏')}
+    root.innerHTML=`${bar('BADGE TABS','徽标页签','计数为零时隐藏徽标')}
       <div class="tk-list" data-k="list">${NAMES.map((n,i)=>`<button type="button" class="tk-tab" data-id="${IDS[i]}">${n}<span class="tk-badge${IDS[i]==='watch'?' warn':''}" data-k="n-${IDS[i]}" aria-hidden="true"></span></button>`).join('')}</div>
       <div data-k="panels">${IDS.map(id=>`<div data-p="${id}" class="tk-scrollpanel"><div class="tk-item-list" data-k="l-${id}"></div></div>`).join('')}</div>
-      <p class="ftt-note">徽标数值变化写进页签的 <code>aria-label</code>（「待办，4 项」），不单独播报；<b>图标与徽标不替代文字</b>。</p>`;
+      <p class="ftt-note">处理一条待办后，各页签的计数会同步更新。<b>数量为零时隐藏徽标</b>，仍可进入该页签。</p>`;
     const list=qk(root,'list'),tabsEl=[...list.children];
     const TK5=TK.create(list,{tabs:tabsEl,panels:[...qk(root,'panels').children],activation:'auto',...tabHash(KEY,()=>IDS),onSelect:i=>{fade();say(root,`${NAMES[i]}，${count(IDS[i])} 项`);}});
     const count=id=>id==='all'?items.length:items.filter(x=>x.st===id).length;
@@ -172,7 +172,7 @@
         <span class="tk-more"><button type="button" class="fk-btn ghost" data-k="more" aria-haspopup="menu" aria-expanded="false" aria-controls="${menuId}">更多 ▾</button>
           <div class="tk-menu" role="menu" id="${menuId}" aria-label="全部省份" data-k="menu" hidden></div></span></div>
       <div data-k="panels">${PV.map(p=>`<div data-p="${p.id}"></div>`).join('')}</div>
-      <p class="ftt-note">优先横向滚动 + 边缘渐隐；方向键移动时<b>自动把页签滚进可视区</b>。页签由数据生成、数量不可控时再上「更多」——它是菜单按钮，不是页签。</p>`;
+      <p class="ftt-note">左右滑动或用方向键浏览省份，选中项会自动滚入视野。也可以打开<b>「更多」</b>直接定位。</p>`;
     const list=qk(root,'list'),scroller=qk(root,'scroll'),over=qk(root,'over'),panels=[...qk(root,'panels').children];
     const TK6=TK.create(list,{tabs:[...list.children],panels,activation:'auto',...tabHash(KEY,()=>PV.map(p=>p.id)),onSelect:i=>{fill(i);say(root,PV[i].name);}});
     function edges(){const s=scroller.scrollLeft,max=scroller.scrollWidth-scroller.clientWidth;over.classList.toggle('fade-l',s>2);over.classList.toggle('fade-r',s<max-2);
@@ -184,9 +184,10 @@
     menu.innerHTML=REG.map(r=>`<div class="grp" role="presentation">${r.name}</div>${PV.filter(p=>p.region===r.id).map(p=>`<button type="button" role="menuitemradio" tabindex="-1" data-id="${p.id}" aria-checked="false">${p.name}</button>`).join('')}`).join('');
     const mItems=[...menu.querySelectorAll('[role="menuitemradio"]')];
     function openMenu(at=null){menu.hidden=false;more.setAttribute('aria-expanded','true');const cur=PV[TK6.index()].id;mItems.forEach(m=>m.setAttribute('aria-checked',String(m.dataset.id===cur)));
-      // Flip above the button when there is no room below (same rule as FilterKit popovers); focus without scrolling the page.
+      // Flip above if possible. On a short viewport, reveal the whole menu before focusing an option.
       menu.classList.remove('up');const mr=menu.getBoundingClientRect(),br=more.getBoundingClientRect(),tb=document.querySelector('.topbar')?.getBoundingClientRect().bottom||0;
       if(mr.bottom>innerHeight-8&&br.top-mr.height-12>tb)menu.classList.add('up');
+      else if(mr.bottom>innerHeight-8||mr.top<tb)menu.scrollIntoView({block:'nearest'});
       const it=at==='last'?mItems[mItems.length-1]:mItems.find(m=>m.dataset.id===cur)||mItems[0];it.focus({preventScroll:true});it.scrollIntoView({block:'nearest'});root.closest('.specimen').classList.add('fk-raised');}
     function closeMenu(back=true){menu.hidden=true;more.setAttribute('aria-expanded','false');root.closest('.specimen').classList.remove('fk-raised');if(back)more.focus();}
     more.addEventListener('click',()=>menu.hidden?openMenu():closeMenu());
@@ -214,10 +215,10 @@
   ChartDemos.tab_vert=(root,C)=>{
     const IDS=['overview','channel','region','segment','service'],NAMES=['经营总览','渠道','区域','客群','履约'],KEY='t07';
     root.classList.add('ftt-host');
-    root.innerHTML=`${bar('VERTICAL','纵向页签','窄屏退化为横向滚动')}
+    root.innerHTML=`${bar('VERTICAL','纵向页签','窄屏时横向滚动')}
       <div class="tk-vert"><div class="tk-list" data-k="list">${NAMES.map((n,i)=>`<button type="button" class="tk-tab" data-id="${IDS[i]}">${n}</button>`).join('')}</div>
         <div data-k="panels">${IDS.map(id=>`<div data-p="${id}"></div>`).join('')}</div></div>
-      <p class="ftt-note">条目多、文案长的设置型页面用纵向页签；<b>不作主导航</b>（Carbon）。纵向时 ↑ ↓ 移动，窄屏变成横向后改用 ← →，<code>aria-orientation</code> 同步切换。</p>`;
+      <p class="ftt-note">宽屏用 ↑ ↓ 切换内容。窄屏下页签排成一行，改用 <b>← →</b> 切换。</p>`;
     const list=qk(root,'list'),panels=[...qk(root,'panels').children];
     const mq=matchMedia('(max-width:700px)');
     const TK7=TK.create(list,{tabs:[...list.children],panels,activation:'auto',orientation:mq.matches?'horizontal':'vertical',...tabHash(KEY,()=>IDS),onSelect:i=>say(root,NAMES[i])});
@@ -254,10 +255,10 @@
     const SEED=()=>[{id:'mine',name:'我的视图',f:{},fixed:true},{id:'east',name:'华东复盘',f:{regions:['east']}},{id:'online',name:'电商专题',f:{channels:['online']}}];
     let views=SEED(),seq=1,timer=0;
     root.classList.add('ftt-host');
-    root.innerHTML=`${bar('DYNAMIC','动态页签','手动激活 · Enter 切换')}
+    root.innerHTML=`${bar('DYNAMIC','动态页签','按 Enter 打开视图')}
       <div class="tk-dyn"><div class="tk-list" data-k="list"></div><button type="button" class="fk-btn tk-add" data-k="add">＋ 新建视图</button></div>
       <div data-k="panels"></div>
-      <p class="ftt-note">切换视图要重新取数，所以方向键只移动焦点，<b>Enter / 空格才切换</b>（APG 手动激活）。关闭当前视图后焦点落到相邻页签；Delete 也能关闭。页签上的 ✕ 只给鼠标用，键盘与读屏用面板里的「关闭此视图」。</p>`;
+      <p class="ftt-note">用方向键定位，按 <b>Enter 或空格</b> 加载视图。按 Delete 或点击 × 关闭，焦点会移到相邻视图。</p>`;
     let list=qk(root,'list');const panelsEl=qk(root,'panels');let TK8=null;
     const vf=v=>[v.f.regions?'区域 '+v.f.regions.map(regName).join('、'):null,v.f.channels?'渠道 '+v.f.channels.map(chName).join('、'):null].filter(Boolean).join(' · ')||'全部区域 · 全部渠道';
     function build(sel=0,focus=false){
@@ -273,7 +274,7 @@
     function load(i,skel=true){const v=views[i],body=qk(root,'body-'+v.id);clearTimeout(timer);
       const draw=()=>{const f=v.f,r=q(f,'region'),c=q(f,'channel'),by=f.regions?CH.map(x=>({id:x.id,name:x.name,v:c.get(x.id)?.rev||0})):REG.map(x=>({id:x.id,name:x.name,v:r.get(x.id)?.rev||0})).sort((a,b)=>b.v-a.v);
         body.innerHTML=`<div>${tiles(monthTiles(f,true).slice(0,3))}</div><div class="fk-hbars"></div>`;hbars(body.querySelector('.fk-hbars'),by.filter(x=>x.v>0));};
-      if(!skel||reduced()){draw();return;}body.innerHTML=`<div class="tk-skel" aria-hidden="true"><i style="width:72%"></i><i style="width:88%"></i><i style="width:64%"></i></div>`;body.setAttribute('aria-busy','true');
+      if(!skel||reduced()){body.removeAttribute('aria-busy');draw();return;}body.innerHTML=`<div class="tk-skel" aria-hidden="true"><i style="width:72%"></i><i style="width:88%"></i><i style="width:64%"></i></div>`;body.setAttribute('aria-busy','true');
       timer=setTimeout(()=>{body.removeAttribute('aria-busy');draw();},380);}
     function close(id){const i=views.findIndex(v=>v.id===id);if(i<0||views[i].fixed)return;const wasSel=i===TK8.index();views.splice(i,1);
       const next=wasSel?Math.min(i,views.length-1):TK8.index()>i?TK8.index()-1:TK8.index();build(next,true);if(wasSel)TK8.select(next,{source:'key'});

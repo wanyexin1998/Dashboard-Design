@@ -14,11 +14,13 @@
 
 | 位置 | 内容 |
 |---|---|
-| `src/page.html` | 页面模板：`<head>` 与首帧主题 / 输入方式脚本、页面外壳与文案、`ChartKit`、15 个图表（`ChartDemos.<id>`）、`ChartInspector`（读数浮层）、启动代码（`demos` 登记数组、`DIVIDERS`、分类筛选、重播、`IntersectionObserver`）。四对注入标记：`/* KPI:BEGIN */`、`/* FTT:BEGIN */`（CSS）与 `/* KPI-JS:BEGIN */`、`/* FTT-JS:BEGIN */`（JS），标记之间留空，构建时填入 |
+| `src/page.html` | 页面模板：`<head>` 与首帧主题 / 输入方式脚本、页面外壳与文案、`ChartKit`、15 个图表（`ChartDemos.<id>`）、`ChartInspector`（读数浮层）、启动代码（`demos` 登记数组、`DIVIDERS`、分类筛选、重播、`IntersectionObserver`）。六对注入标记：`/* CATALOG:BEGIN */`、`/* CATALOG-JS:BEGIN */`（页面品牌、组件索引与本地收藏，源码在 `src/catalog/`）、`/* KPI:BEGIN */`、`/* FTT:BEGIN */`（CSS）与 `/* KPI-JS:BEGIN */`、`/* FTT-JS:BEGIN */`（JS），标记之间留空，构建时填入 |
+| `src/catalog/` | 页面布局、品牌视觉、导航与索引、收藏、交互色板 |
 | `src/kpi/` | 指标模块，按顺序拼接 `kpi1–5.js`：`KpiKit`（`fmt / change / pace / band / spark / count …`）、`DATA` 事实与派生值、K01–K09、P01–P07；样式在 `kpi.css` |
 | `src/ftt/` | 筛选 / 页签 / 表格模块，按顺序拼接 `ftt0–5.js`：`Hash`（地址状态）、`AsOf`（截至日）、`FilterData`（事实立方体与查询）、`FilterKit / TabKit / TableKit`，以及 F01–F11、T01 / T02 / T05–T08、B01 / B03 / B05–B07；样式在 `ftt.css`。`Hash`、`AsOf`、`say`、`touched`、`lookups` 与 `FK / TK / TBK` 只在模块内可见 |
-| `tools/build.mjs` | 拼接两个模块 → 用 `vm.Script` 做语法检查 → 注入模板 → 再检查整页每段 `<script>` → 写 `chart-studies.html`；CRLF 一律转成 LF |
-| `tests/` | Playwright 脚本（见下）；`tests/lib.mjs` 提供页面路径与 `file://` 地址 |
+| `tools/build.mjs` | 拼接各模块 → 用 `vm.Script` 做语法检查 → 注入模板 → 再检查整页每段 `<script>` → 写 `chart-studies.html`；CRLF 一律转成 LF |
+| `tools/gallery/` | 图集模板与截图脚本。借助 Playwright 从成品采集桌面和手机的深浅两套画面，按编号关联 `docs/studies-02.md` |
+| `tests/` | Playwright 脚本（见下）；`tests/lib.mjs` 默认用 `file://`，可设 `STUDIES_ORIGIN` 使用本地服务器 |
 
 ## 关键约定（细则见规格第 3 节与第 7 节）
 
@@ -34,8 +36,9 @@
 | 命令 | 检查什么 | 时长 |
 |---|---|---|
 | `npm run check` | 产物与源码一致 | 秒级 |
-| `npm test` | 上一项 + 筛选 / 页签 / 表格 98 项与指标组件 50 项交互断言（深、浅两套主题）+ 三档视口无溢出且控制台 0 报错 + 键盘焦点环 + 「console 没有 assert」模拟 + 收尾修复回归 26 项 + 读数浮层移开 / 触屏检查 | 约 8 分钟 |
-| `npm run test:full` | 另跑读数浮层扫动（51 张卡，面板始终跟到指针）与 6 倍降速下每次移动的开销 | 约 30 分钟 |
+| `npm test` | 上一项 + 离线、15 张图表的读数与交互、组件查找、收藏、交互色板、22 个截至日、20 档宽度、弹层边界、跨卡数据状态 + 筛选 / 页签 / 表格 98 项与指标组件 50 项交互断言（深、浅两套主题）+ 三档视口无溢出且控制台 0 报错 + 键盘焦点环 + 「console 没有 assert」模拟 + 收尾修复回归 26 项 + 读数浮层同帧采样 / 移开 / 触屏检查 | 约 8 分钟 |
+| `npm run gallery` | 按需生成离线对照图集（`dist/chart-studies-gallery/`），需要中文字体 | 约 1 分钟 |
+| `npm run test:full` | 另跑 axe 双主题桌面、手机和日历检查，8 组系统强制配色、读数浮层扫动（51 张卡，面板始终跟到指针）与 6 倍降速下每次移动的开销（事件与所调度的帧回调） | 约 30 分钟 |
 
 每个脚本都能单独跑，例如 `node tests/fint.mjs chart-studies.html light`、`node tests/readout/lag.mjs chart-studies.html kpi_tabs,combo 6`。截图输出到 `tests/out/`（不提交）。脚本靠固定等待时间，机器很慢时个别断言可能要放宽等待。
 

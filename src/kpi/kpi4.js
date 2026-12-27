@@ -33,7 +33,7 @@
         <svg class="kpi-hero-chart" data-k="chart" tabindex="0" role="group" aria-label="累计营收与目标节奏；左右方向键选择采样点"></svg></div>
       <div class="kpi-list">${LIST.map(([id,l,v])=>`<div class="kpi-row" data-part="${id}"><span>${l}</span><b${id==='behind'?' class="bad"':''}>${v}</b></div>`).join('')}
         <p class="kpi-insight">按近 7 日节奏，月底预计 <b>${text(FORECAST,'amount',{short:true,scale:'万'})}</b>，${ok?'<b>可以完成</b>':'<b>完不成</b>'}月目标 ${text(T,'amount',{short:true,scale:'万'})}${ok?`，但只多 ${text(FORECAST-T,'amount',{short:true,scale:'万'})}`:''}。</p></div></div>`;
-    const svg=q(root,'chart');let entrance=1,focus=null,hover=-1,W=0;const H=176,L=6,R=70,TOP=16,BOT=22;
+    const svg=q(root,'chart');let entrance=1,focus=null,hover=-1,W=0,H=176;const L=6,R=76,TOP=16,BOT=22;
     const g={grid:C.s('line',{stroke:'var(--c-grid)','stroke-dasharray':'3 4'},svg),gridT:C.s('text',{'text-anchor':'start',fill:'var(--c-text-4)','font-size':10},svg),
       pace:C.s('line',{stroke:'var(--st-bad)','stroke-width':1.4,'stroke-dasharray':'5 4'},svg),paceT:C.s('text',{fill:'var(--st-bad-text)','font-size':10,'text-anchor':'end'},svg),
       area:C.s('path',{fill:'var(--s-blue)','fill-opacity':.13,stroke:'none'},svg),line:C.s('path',{fill:'none',stroke:'var(--s-blue)','stroke-width':2.2,'stroke-linejoin':'round','stroke-linecap':'round'},svg),
@@ -45,7 +45,7 @@
     const ymax=Math.max(T,FORECAST)*1.07,x=d=>L+d/N*(W-L-R),y=v=>TOP+(1-v/ymax)*(H-TOP-BOT);
     const set=(el,a)=>Object.entries(a).forEach(([k,v])=>el.setAttribute(k,v));
     function draw(){
-      W=svg.getBoundingClientRect().width;if(!W)return;svg.setAttribute('viewBox',`0 0 ${W} ${H}`);
+      const bounds=svg.getBoundingClientRect();W=bounds.width;H=bounds.height||H;if(!W)return;svg.setAttribute('viewBox',`0 0 ${W} ${H}`);
       const shownDays=Math.max(1,Math.round(today*entrance)),pts=[[x(0),y(0)]].concat(CUM.slice(0,shownDays).map((v,i)=>[x(i+1),y(v)]));
       const d=pts.map((p,i)=>(i?'L':'M')+p[0].toFixed(1)+','+p[1].toFixed(1)).join('');
       set(g.line,{d});set(g.area,{d:d+`L${pts[pts.length-1][0].toFixed(1)},${y(0)}L${x(0)},${y(0)}Z`});
@@ -101,7 +101,7 @@
         return `<button type="button" class="kpi-tab" role="tab" id="kpi-tab-${id}" aria-controls="kpi-tabpanel" aria-selected="${i===0}" tabindex="${i?-1:0}" data-id="${id}"><span class="t">${m.name}</span><span class="v">${f.num}<small>${f.unit}</small></span>${deltaHTML(d)}<span class="sr-only">，${B.mom.label}${d.dir}${d.text.replace(K.MINUS,'')}，${d.verdict}</span></button>`;}).join('')}</div>
       <div role="tabpanel" id="kpi-tabpanel" aria-labelledby="kpi-tab-rev"><svg class="kpi-tab-chart" data-k="chart" tabindex="0" role="group" aria-label="营收逐日走势；左右方向键选择采样点"></svg><div class="kpi-chart-note"><span data-k="note"></span><span>${SC.month.span} · 切换页签，图表原位变形</span></div></div>`;
     const tabs=[...root.querySelectorAll('.kpi-tab')],svg=q(root,'chart'),panel=root.querySelector('[role=tabpanel]'),n=DY.rev.length;
-    let cur='rev',labelFrom='rev',fromN=series.rev.values.map(series.rev.norm),toN=[...fromN],fromT=series.rev.norm(series.rev.target),toT=fromT,mix=1,entrance=1,hover=-1,W=0,H=208;const Lm=46,Rm=14,Tm=12,Bm=22;
+    let cur='rev',labelFrom='rev',fromN=series.rev.values.map(series.rev.norm),toN=[...fromN],fromT=series.rev.norm(series.rev.target),toT=fromT,mix=1,entrance=1,hover=-1,W=0,H=208,Rm=14;const Lm=46,Tm=12,Bm=22;
     const grid=[0,1,2,3,4].map(()=>C.s('line',{stroke:'var(--c-grid)'},svg)),labels=grid.map(()=>C.s('text',{'text-anchor':'end',fill:'var(--c-text-4)','font-size':10},svg));
     const tline=C.s('line',{stroke:'var(--c-rule)','stroke-width':1.2,'stroke-dasharray':'5 4'},svg),tlab=C.s('text',{'text-anchor':'end',fill:'var(--c-text-3)','font-size':10},svg);
     const area=C.s('path',{fill:'var(--s-blue)','fill-opacity':.1,stroke:'none'},svg),path=C.s('path',{fill:'none',stroke:'var(--s-blue)','stroke-width':2,'stroke-linejoin':'round'},svg);
@@ -109,7 +109,11 @@
     const hl=C.s('line',{stroke:'var(--c-text)','stroke-opacity':.35,'stroke-dasharray':'3 4',visibility:'hidden'},svg),hd=C.s('circle',{r:4.5,fill:'var(--c-surface)',stroke:'var(--s-blue)','stroke-width':2,visibility:'hidden'},svg);
     const xAt=i=>Lm+i*(W-Lm-Rm)/(n-1),yN=v=>Tm+(1-v)*(H-Tm-Bm),shownN=()=>fromN.map((f,i)=>lerp(f,toN[i],mix));let drawn=null,marked=-1;
     function draw(){
-      const r=svg.getBoundingClientRect();W=r.width;H=r.height||H;if(!W)return;svg.setAttribute('viewBox',`0 0 ${W} ${H}`);
+      const r=svg.getBoundingClientRect();W=r.width;H=r.height||H;if(!W)return;
+      // On narrow plots the same target appears in the caption; never print it across data.
+      const outside=W>=570;
+      Rm=outside?108:14;
+      svg.setAttribute('viewBox',`0 0 ${W} ${H}`);
       const base=H-Bm,pts=shownN().map((v,i)=>[xAt(i),base-(base-yN(v))*entrance]);
       const d=pts.map((p,i)=>(i?'L':'M')+p[0].toFixed(1)+','+p[1].toFixed(1)).join('');path.setAttribute('d',d);area.setAttribute('d',d+`L${xAt(n-1).toFixed(1)},${base}L${xAt(0).toFixed(1)},${base}Z`);
       dots.forEach((c,i)=>{c.setAttribute('cx',pts[i][0]);c.setAttribute('cy',pts[i][1]);c.setAttribute('opacity',i===hover?0:entrance);});
@@ -117,7 +121,7 @@
       grid.forEach((l,i)=>{const t=ticks[i];if(t===undefined){l.setAttribute('opacity',0);labels[i].setAttribute('opacity',0);return;}const yy=yN(s.norm(t));
         l.setAttribute('x1',Lm);l.setAttribute('x2',W-Rm);l.setAttribute('y1',yy);l.setAttribute('y2',yy);l.setAttribute('opacity',i?1:0);labels[i].setAttribute('x',Lm-8);labels[i].setAttribute('y',yy+3.5);labels[i].setAttribute('opacity',fade);labels[i].textContent=s.axis(t);});
       const ty=yN(lerp(fromT,toT,mix));tline.setAttribute('x1',Lm);tline.setAttribute('x2',W-Rm);tline.setAttribute('y1',ty);tline.setAttribute('y2',ty);tline.setAttribute('opacity',entrance);
-      tlab.setAttribute('x',W-Rm);tlab.setAttribute('y',ty-6);tlab.setAttribute('opacity',fade*entrance);tlab.textContent=s.tLabel+' '+s.fmt(s.target);
+      tlab.setAttribute('x',W-4);tlab.setAttribute('y',ty+3);tlab.setAttribute('opacity',outside?fade*entrance:0);tlab.textContent=s.tLabel+' '+s.fmt(s.target);
       [0,7,14,21].forEach((i,j)=>{xl[j].setAttribute('x',xAt(i));xl[j].setAttribute('y',H-6);xl[j].textContent=DAYS[i];});
       drawn=pts;marked=hover;mark();
     }

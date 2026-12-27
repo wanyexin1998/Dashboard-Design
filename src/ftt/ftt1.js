@@ -129,7 +129,7 @@
       let sel=new Set(o.value||[]),active=-1,order=o.options.map(x=>x.id),shown=[];
       const optById=id=>o.options.find(x=>x.id===id);
       function summary(){const ids=o.options.filter(x=>sel.has(x.id)).map(x=>x.name);return !ids.length?'全部':ids.length===1?ids[0]:`${ids[0]} +${ids.length-1}`;}
-      function paintTrigger(){trig.querySelector('b').textContent=summary();trig.setAttribute('aria-label',`${o.label}：${sel.size?[...sel].map(id=>optById(id).name).join('、'):'全部'}，已选 ${sel.size} / ${o.options.length}`);}
+      function paintTrigger(){trig.querySelector('b').textContent=summary();trig.setAttribute('aria-label',`${o.label}${summary()}，${sel.size?[...sel].map(id=>optById(id).name).join('、'):'全部'}，已选 ${sel.size} / ${o.options.length}`);}
       function renderList(){const qv=input.value.trim();shown=order.filter(id=>!qv||optById(id).name.includes(qv));
         list.innerHTML=shown.map((id,i)=>{const x=optById(id);return `<div class="fk-opt" role="option" id="${lb}-${id}" data-id="${id}" aria-selected="${sel.has(id)}"><i class="fk-box${sel.has(id)?' on':''}" aria-hidden="true"></i>${x.name}${x.meta?`<span class="num">${x.meta()}</span>`:''}</div>`;}).join('');
         pane.querySelector('.fk-empty-row').hidden=shown.length>0;if(active>=shown.length)active=shown.length-1;paintActive();paintAll();}
@@ -203,7 +203,7 @@
       new ResizeObserver(()=>moveInk(false)).observe(list);
       wire();
       let start=o.selected||0;if(o.hashKey){const h=Hash.get(o.hashKey);if(h!==undefined){const j=o.fromHash?o.fromHash(h):-1;if(j>=0)start=j;}
-        Hash.on(o.hashKey,v=>{const j=v===undefined?(o.selected||0):o.fromHash(v);if(j>=0)select(j,{source:'hash'});});}
+        Hash.on(o.hashKey,v=>{const j=v===undefined?-1:o.fromHash(v);select(j>=0?j:o.selected||0,{source:'hash'});});}
       select(start,{source:'init',silent:true});
       return {select,index:()=>idx,tabs:()=>tabs,panels:()=>panels,
         setOrientation(v){orient=v;list.setAttribute('aria-orientation',v);moveInk(false);},
@@ -216,12 +216,14 @@
 
   /* ---------- 8 · TableKit: columns → rows, cell grammar, three-state sort, row actions, pages, five states ---------- */
   const TBK=(()=>{
+    // A host can be rebuilt in place after a drill-down or date change.
+    const observers=new WeakMap();
     const ARROW={none:'↕',descending:'↓',ascending:'↑'};
     function sparkSVG(vals,color='var(--s-blue)',w=62,h=18,rad=2){const lo=Math.min(...vals),hi=Math.max(...vals),x=i=>2+i*(w-4)/(vals.length-1),y=v=>h-3-(v-lo)/((hi-lo)||1)*(h-6);
       return `<svg class="tb-spark" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}" aria-hidden="true"><path d="${vals.map((v,i)=>(i?'L':'M')+x(i).toFixed(1)+','+y(v).toFixed(1)).join('')}" fill="none" style="stroke:${color}" stroke-width="1.4" stroke-linejoin="round"/><circle cx="${x(vals.length-1).toFixed(1)}" cy="${y(vals[vals.length-1]).toFixed(1)}" r="${rad}" style="fill:${color}"/></svg>`;}
     function create(host,o){
       const cap=nid('tbc'),root=o.root||host.closest('.chart-host');
-      let rows=o.rows||[],sort={by:o.sort?.by||null,dir:o.sort?.dir||null},page=0,action=o.rowAction||'inspect',sel=new Set(),on=new Set(o.filterOn||[]),state='ok',focusKey=null;
+      let rows=o.rows||[],sort={by:o.sort?.by||null,dir:o.sort?.dir||null},page=0,action=o.rowAction||'inspect',sel=new Set(o.selected||[]),on=new Set(o.filterOn||[]),state='ok',focusKey=null;
       const cols=o.columns,rh=cols.find(c=>c.rowHeader)||cols[0],trs=new Map();
       const groups=o.groups||[],gOf=c=>groups.find(g=>g.cols.includes(c.id));
       host.classList.add('tb-host');
@@ -230,7 +232,8 @@
           <div class="tb-pager" hidden><span data-k="info"></span><span class="tb-pages" role="group" aria-label="翻页"></span></div></div>
         <div class="tb-layer" data-layer="loading" aria-hidden="true"><div class="tb-skel-rows"></div></div>
         <div class="tb-layer tb-msg" data-layer="empty" aria-hidden="true"><div class="big">—</div><div class="sub" data-k="empty-text">${o.emptyText||'没有符合条件的行'}</div><div class="tb-exits" data-k="exits"></div></div>
-        <div class="tb-layer tb-msg" data-layer="error" aria-hidden="true"><div class="sub">数据源超时（示例）· 已保留上次成功的筛选条件</div><button type="button" class="fk-btn" data-k="retry">重试</button></div></div>`;
+        <div class="tb-layer tb-msg" data-layer="error" aria-hidden="true"><div class="sub"></div><button type="button" class="fk-btn" data-k="retry">重试</button></div></div>`;
+      host.querySelector('[data-layer=error] .sub').textContent=o.errorText||'数据源超时，请稍后重试。';
       const table=host.querySelector('table'),thead=table.tHead,tbody=table.tBodies[0],tfoot=table.tFoot,wrap=host.querySelector('.tb-wrap'),stack=host.querySelector('.tb-stack'),pager=host.querySelector('.tb-pager');
       if(o.colgroup!==false&&groups.length){const cg=[];if(action==='select')cg.push('<colgroup><col class="c-sel"></colgroup>');let i=0;while(i<cols.length){const g=gOf(cols[i]);if(g){cg.push(`<colgroup span="${g.cols.length}" class="g-${g.tone||'a'}"></colgroup>`);i+=g.cols.length;}else{cg.push('<colgroup><col></colgroup>');i++;}}table.insertAdjacentHTML('afterbegin',cg.join('').replace(/^/,''));table.insertBefore(table.querySelector('caption'),table.firstChild);}
       const hid=c=>`${cap}-${c.id}`,gid=g=>`${cap}-g-${g.id}`;
@@ -262,11 +265,12 @@
       function buildRow(r){const k=o.key(r);let tr=trs.get(k);if(!tr){tr=document.createElement('tr');tr.dataset.key=k;trs.set(k,tr);}
         const rid=`${cap}-r-${String(k).replace(/[^\w-]/g,'_')}`,drill=action==='drill'&&(!o.canDrill||o.canDrill(r)),pressed=on.has(k);
         const hdr=h=>{const g=gOf(h);return [`${rid}`,g?gid(g):'',hid(h)].filter(Boolean).join(' ');};
-        let html=action==='select'?`<td class="tb-sel"><input type="checkbox" tabindex="-1" data-k="sel" aria-label="选择 ${esc(String(val(rh,r)).replace(/<[^>]+>/g,''))}"${sel.has(k)?' checked':''}></td>`:'';
+        const name=esc(o.rowName?o.rowName(r):String(val(rh,r)).replace(/<[^>]+>/g,''));
+        let html=action==='select'?`<td class="tb-sel"><input type="checkbox" tabindex="-1" data-k="sel" aria-label="选择 ${name}"${sel.has(k)?' checked':''}></td>`:'';
         cols.forEach(c=>{const content=cell(c,r);
           if(c===rh){const label=o.rowHeaderHTML?o.rowHeaderHTML(r,content):content;
             const inner=action==='drill'?(drill?`<button type="button" class="tb-go" tabindex="-1" aria-label="下钻：${esc(String(val(rh,r)))}">${label}<i aria-hidden="true">›</i></button>`:label)
-              :action==='filter'?`<button type="button" class="tb-go" tabindex="-1" aria-pressed="${pressed}">${label}<i aria-hidden="true">${pressed?'●':'○'}</i></button>`:label;
+              :action==='filter'?`<button type="button" class="tb-go" tabindex="-1" aria-label="${name}" aria-pressed="${pressed}">${label}<i aria-hidden="true">${pressed?'●':'○'}</i></button>`:label;
             html+=`<th scope="row" id="${rid}" class="${['tb-rh',c.cls||''].join(' ').trim()}">${inner}</th>`;}
           else html+=`<td class="${[c.num?'num':'',c.type==='bar'?'barcol':'',c.cls||'',gOf(c)?'g g-'+(gOf(c).tone||'a'):''].join(' ').trim()}"${groups.length?` headers="${hdr(c)}"`:''}>${content}</td>`;});
         tr.innerHTML=html;tr.className=[drill?'can-drill':'',pressed?'is-on':'',sel.has(k)?'is-sel':'',o.rowClass?o.rowClass(r):''].join(' ').trim();
@@ -280,11 +284,16 @@
         const vis=paged?all.slice(page*size,page*size+size):all;
         const frag=document.createDocumentFragment();vis.forEach(r=>frag.appendChild(buildRow(r)));tbody.replaceChildren(frag);
         const trList=[...tbody.children];if(!trList.some(t=>t.dataset.key===String(focusKey)))focusKey=trList[0]?.dataset.key??null;trList.forEach(t=>t.tabIndex=t.dataset.key===String(focusKey)?0:-1);
-        table.classList.toggle('zebra',o.zebra===true||(o.zebra!==false&&vis.length>20&&cols.length>=6));
+        table.classList.toggle('zebra',o.zebra===true||(o.zebra!==false&&all.length>20&&cols.length+(action==='select'?1:0)>=6));
         // pager
         pager.hidden=!paged;if(paged){pager.querySelector('[data-k="info"]').textContent=`共 ${all.length} 行 · 第 ${page+1} / ${pages} 页 · 每页 ${size} 行`;
           const pg=pager.querySelector('.tb-pages');pg.innerHTML=`<button type="button" class="fk-btn" data-p="${page-1}"${page?'':' disabled'} aria-label="上一页">‹</button>`+Array.from({length:pages},(_,i)=>`<button type="button" class="fk-btn${i===page?' on':''}" data-p="${i}"${i===page?' aria-current="page"':''} aria-label="第 ${i+1} 页">${i+1}</button>`).join('')+`<button type="button" class="fk-btn" data-p="${page+1}"${page<pages-1?'':' disabled'} aria-label="下一页">›</button>`;
-          pg.querySelectorAll('[data-p]').forEach(b=>b.addEventListener('click',()=>{page=+b.dataset.p;renderRows();say(root,`第 ${page+1} / ${pages} 页`);}));}
+          pg.querySelectorAll('[data-p]').forEach(b=>b.addEventListener('click',()=>{
+            const restore=document.activeElement===b;
+            page=+b.dataset.p;renderRows();
+            if(restore)pg.querySelector('[aria-current=page]')?.focus({preventScroll:true});
+            say(root,`第 ${page+1} / ${pages} 页`);
+          }));}
         // total row (derived from the displayed rows, never typed)
         if(o.total){const t=o.total(rows,val);tfoot.innerHTML=t?`<tr class="tb-total">${action==='select'?'<td class="tb-sel"></td>':''}${cols.map(c=>c===rh?`<th scope="row"${groups.length?` id="${cap}-total"`:''}>${t[c.id]??'合计'}</th>`:`<td class="${[c.num?'num':'',c.type==='bar'?'barcol':'',gOf(c)?'g g-'+(gOf(c).tone||'a'):''].join(' ').trim()}"${groups.length?` headers="${cap}-total ${gOf(c)?gid(gOf(c))+' ':''}${hid(c)}"`:''}>${t[c.id]??''}</td>`).join('')}</tr>`:'';}
         if(before){trList.forEach(tr=>{const b=before.get(tr);if(b===undefined)return;const dy=b-tr.getBoundingClientRect().top;if(!dy)return;tr.style.transition='none';tr.style.transform=`translateY(${dy}px)`;});
@@ -298,7 +307,9 @@
       function act(tr,src){const r=rowOf(tr);if(!r)return;const k=o.key(r);
         if(action==='drill'){if(!o.canDrill||o.canDrill(r))o.onDrill&&o.onDrill(r);}
         else if(action==='select'){sel.has(k)?sel.delete(k):sel.add(k);paintSel();saySel();o.onSelect&&o.onSelect([...sel]);}
-        else if(action==='filter'){on.has(k)?on.delete(k):on.add(k);buildRow(r);tr.tabIndex=0;if(src==='key')tr.focus();o.onFilter&&o.onFilter([...on],k);}}
+        else if(action==='filter'){on.has(k)?on.delete(k):on.add(k);buildRow(r);tr.tabIndex=0;if(src==='key')tr.focus();
+          else{focusKey=tr.dataset.key;for(const row of tbody.rows)row.tabIndex=row===tr?0:-1;}
+          o.onFilter&&o.onFilter([...on],k);}}
       tbody.addEventListener('click',e=>{const tr=e.target.closest('tr');if(!tr||action==='inspect')return;if(e.target.matches('[data-k="sel"]')){e.stopPropagation();}act(tr,'click');});
       tbody.addEventListener('focusin',e=>{const tr=e.target.closest('tr');if(!tr)return;focusKey=tr.dataset.key;[...tbody.children].forEach(t=>t.tabIndex=t===tr?0:-1);});
       tbody.addEventListener('keydown',e=>{const tr=e.target.closest('tr');if(!tr||e.target!==tr)return;const list=[...tbody.children],i=list.indexOf(tr);let j=null;
@@ -310,19 +321,27 @@
         e.preventDefault();e.stopPropagation();list.forEach(t=>t.tabIndex=-1);list[j].tabIndex=0;list[j].focus();});
       // Scroll container is focusable only when it actually scrolls (Adrian Roselli).
       function scrollable(){const s=wrap.scrollWidth>wrap.clientWidth+1;if(s){wrap.setAttribute('tabindex','0');wrap.setAttribute('role','region');wrap.setAttribute('aria-labelledby',cap);}else{wrap.removeAttribute('tabindex');wrap.removeAttribute('role');wrap.removeAttribute('aria-labelledby');}wrap.classList.toggle('scrolls',s);}
-      new ResizeObserver(scrollable).observe(wrap);
+      observers.get(host)?.disconnect();
+      const observer=new ResizeObserver(scrollable);
+      observers.set(host,observer);observer.observe(wrap);
       // five states
       function setState(s){state=s;stack.dataset.state=s;host.querySelectorAll('.tb-layer').forEach(l=>{const vis=l.dataset.layer===(s==='stale'||s==='ok'?'data':s);l.setAttribute('aria-hidden',String(!vis));l.inert=!vis;});
-        host.querySelector('.tb-stale').hidden=s!=='stale';if(s==='stale')host.querySelector('.tb-stale').innerHTML=`<span class="kpi-chip warn"><i aria-hidden="true">!</i>数据延迟 8 小时</span><span>上次更新 9/23 01:30 · 数值照常显示</span>`;
+        const stale=host.querySelector('.tb-stale');
+        stale.hidden=s!=='stale';
+        if(!stale.hidden){
+          stale.innerHTML='<span class="kpi-chip warn"><i aria-hidden="true">!</i></span><span></span>';
+          stale.firstChild.append(o.staleLabel||'数据延迟');
+          stale.lastChild.textContent=o.staleText||'当前显示上次更新的数据';
+        }
         if(s==='loading'){const n=Math.max(3,Math.min(o.pageSize||20,tbody.children.length||6));host.querySelector('.tb-skel-rows').innerHTML=Array.from({length:n},(_,i)=>`<i style="width:${[92,78,86,70,88,74][i%6]}%"></i>`).join('');}}
-      host.querySelector('[data-k="retry"]').addEventListener('click',()=>{setState('loading');setTimeout(()=>setState('ok'),900);o.onRetry&&o.onRetry();});
+      host.querySelector('[data-k="retry"]').addEventListener('click',()=>{if(o.onRetry)o.onRetry();else setState('ok');});
       function setExits(list){const box=host.querySelector('[data-k="exits"]');box.innerHTML=list.map((x,i)=>`<button type="button" class="fk-btn" data-i="${i}">${x.label}</button>`).join('');box.querySelectorAll('[data-i]').forEach(b=>b.addEventListener('click',()=>list[+b.dataset.i].run()));}
       function update(next,{animate=false,keepPage=false}={}){rows=next;if(!keepPage)page=0;const keys=new Set(rows.map(o.key));sel=new Set([...sel].filter(k=>keys.has(k)));computeDisplay();renderRows(animate);if(!rows.length&&state==='ok')setState('empty');else if(rows.length&&state==='empty')setState('ok');}
       function setAction(a){action=a;sel.clear();host.querySelectorAll('colgroup').forEach(c=>c.remove());if(groups.length&&o.colgroup!==false){/* rebuild colgroups with/without select column */const cg=[];if(a==='select')cg.push('<colgroup><col class="c-sel"></colgroup>');let i=0;while(i<cols.length){const g=gOf(cols[i]);if(g){cg.push(`<colgroup span="${g.cols.length}" class="g-${g.tone||'a'}"></colgroup>`);i+=g.cols.length;}else{cg.push('<colgroup><col></colgroup>');i++;}}table.querySelector('caption').insertAdjacentHTML('afterend',cg.join(''));}
         trs.clear();renderHead();renderRows();table.dataset.action=a;}
       computeDisplay();renderHead();renderRows();table.dataset.action=action;setState('ok');
       return {el:table,host,update,setAction,setState,setExits,sort:()=>({...sort}),setSort(s){sort={by:s?.by||null,dir:s?.dir||null};renderHead();renderRows();},
-        selected:()=>[...sel],setFilterOn(k){on=new Set(k);renderRows();},rows:()=>rows,
+        selected:()=>[...sel],clearSelection(){sel.clear();paintSel();saySel();o.onSelect?.([]);},setFilterOn(k){on=new Set(k);renderRows();},rows:()=>rows,
         lookup(el){if(el.tagName!=='TR'||!tbody.contains(el))return null;const r=rowOf(el);return r?{el,read:()=>o.read?o.read(r):null}:null;},
         reset(){sort={by:o.sort?.by||null,dir:o.sort?.dir||null};page=0;sel.clear();on=new Set(o.filterOn||[]);setState('ok');renderHead();renderRows();}};
     }

@@ -160,8 +160,6 @@
       set(null);
       return {draw,progress(p){progress=p;draw();},clear(){hot=null;draw();o.onScrub&&o.onScrub(null);}};
     }
-    // Probe-driven chart canvas: re-measure on resize and redraw in real pixels.
-    function canvas(svg,draw){let W=0;const ro=new ResizeObserver(()=>{const w=svg.getBoundingClientRect().width;if(w&&Math.abs(w-W)>.5){W=w;draw(W);}});ro.observe(svg);return {width:()=>W,redraw(){const w=svg.getBoundingClientRect().width;if(w){W=w;draw(W);}}};}
     // Roving focus inside a group (strip items, tabs): one tab stop, arrows move.
     function roving(items,onMove){
       items.forEach((el,i)=>{el.setAttribute('tabindex',i?'-1':'0');el.addEventListener('keydown',e=>{
@@ -172,7 +170,7 @@
     }
     function niceStep(span,count=3){const raw=span/Math.max(1,count),p=10**Math.floor(Math.log10(raw)),m=raw/p;return (m<=1?1:m<=2?2:m<=2.5?2.5:m<=5?5:10)*p;}
     function niceDomain(lo,hi,count=3){const s=niceStep(hi-lo,count);return {min:Math.floor(lo/s)*s,max:Math.ceil(hi/s)*s,step:s};}
-    return {MINUS,nf,fmt,text,cardScale,change,fromRaw,deltaHTML,setDelta,pace,STATUS,band,chipHTML,setChip,statusChip,count,lerp,spark,canvas,roving,niceDomain};
+    return {MINUS,nf,fmt,text,cardScale,change,fromRaw,deltaHTML,setDelta,pace,STATUS,band,chipHTML,setChip,statusChip,count,lerp,spark,roving,niceDomain};
   })();
   const {nf,fmt,text,change,deltaHTML,setDelta,pace,band,chipHTML,setChip,statusChip,count,lerp}=K;
   const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));

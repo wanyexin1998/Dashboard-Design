@@ -7,10 +7,15 @@
     "build": "node tools/build.mjs",
     "build:artifact": "node tools/build.mjs --artifact",
     "check": "node tools/build.mjs --check",
+    "gallery": "npm run check && node tools/gallery/build.mjs",
     "test": "node tests/run.mjs",
-    "test:full": "node tests/run.mjs --full"
+    "test:full": "node tests/run.mjs --full",
+    "test:a11y": "node tests/accessibility.mjs",
+    "test:charts": "node tests/charts.mjs",
+    "test:catalog": "node tests/catalog.mjs"
   },
   "devDependencies": {
+    "axe-core": "4.14.1",
     "playwright": "1.56.0"
   }
 }

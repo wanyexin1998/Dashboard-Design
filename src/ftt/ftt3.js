@@ -9,12 +9,12 @@
       link:{label:()=>'客群：<b>复购</b> · 来自图表联动',aria:()=>'客群：复购，来自图表联动',dash:true,f:()=>({segs:['repeat']}),step:()=>'客群 复购（联动）'}};
     let on=[...ALL];
     root.classList.add('ftt-host');
-    root.innerHTML=`${bar('APPLIED','已选条件回显','条件之间 AND · 虚线 = 来自图表联动')}
+    root.innerHTML=`${bar('APPLIED','已选条件回显','虚线标签来自图表联动')}
       <div class="ftt-row"><div data-k="chips"></div><span class="fk-anchor"><button type="button" class="fk-btn" data-k="add" data-focus-home aria-haspopup="dialog">＋ 添加条件</button>
         <div class="fk-pop" role="dialog" aria-label="添加条件" data-k="addpop" style="min-width:210px"><div data-k="addlist" class="fk-list"></div></div></span></div>
       <div class="ftt-row"><span class="fk-result" data-k="res"></span></div>
       <div class="ftt-panel"><h4>每个条件收窄了多少<b>按回显顺序依次叠加</b></h4><div class="fk-steps" data-k="steps"></div></div>
-      <p class="ftt-note">每个 chip 的 ✕ 都是独立按钮，也可以聚焦后按 Delete；删掉一个，焦点落到下一个。<b>虚线 chip 来自图表点击</b>，和主动筛选分开标记，但同样按 AND 生效。</p>`;
+      <p class="ftt-note">点击 × 或按 Delete 移除条件。<b>虚线标签来自图表联动</b>，结果须同时满足所有条件。</p>`;
     const addBtn=qk(root,'add'),addPop=FK.pop(addBtn,qk(root,'addpop'),{onOpen(){renderAdd();qk(root,'addlist').querySelector('button')?.focus();}});
     addBtn.addEventListener('click',()=>addPop.toggle());
     function renderAdd(){const off=ALL.filter(id=>!on.includes(id));qk(root,'addlist').innerHTML=off.length?off.map(id=>`<button type="button" class="fk-opt" data-id="${id}">${CONDS[id].label()}</button>`).join(''):'<div class="fk-empty-row">示例条件都已加上</div>';
@@ -27,7 +27,7 @@
       const fin=q(f);cur={steps,fin,all};
       qk(root,'steps').innerHTML=steps.map((s,i)=>`<div class="fk-step${s.dash?' dash':''}" data-i="${i}" data-metric-target="true" tabindex="-1"><span>${s.label}</span><span class="track"><i style="width:${(s.v/all.rev*100).toFixed(1)}%"></i></span><span class="v">${WU(s.v)}<small>${i?`保留 ${P(s.keep)}`:'基准'}</small></span></div>`).join('');
       qk(root,'res').innerHTML=`当前结果 <b>${W(fin.rev)}</b> 万元 · <b>${N(fin.ord)}</b> 单 · 占全部 <b>${P(fin.rev/all.rev)}</b>${on.length?` · ${on.length} 个条件`:' · 未设条件'}`;
-      addBtn.disabled=on.length===ALL.length;addBtn.setAttribute('aria-label',addBtn.disabled?'示例条件都已加上':'添加条件');if(addBtn.disabled)addBtn.title='示例条件都已加上';else addBtn.removeAttribute('title');
+      addBtn.disabled=on.length===ALL.length;addBtn.setAttribute('aria-label',addBtn.disabled?'＋ 添加条件，示例条件都已加上':'＋ 添加条件');if(addBtn.disabled)addBtn.title='示例条件都已加上';else addBtn.removeAttribute('title');
       say(root,`${on.length} 个条件，结果 ${WU(fin.rev)}`);
     }
     function commit(){Hash.set(KEY,on.join(',')===ALL.join(',')?null:(on.join(',')||'none'));render();}
@@ -63,7 +63,7 @@
     let st=JSON.parse(JSON.stringify(INIT)),draft=null;
     const dlg=nid('dlg');
     root.classList.add('ftt-host');root.style.position='relative';
-    root.innerHTML=`${bar('PANEL','筛选抽屉','抽屉内批量应用 · 其余控件即时生效')}
+    root.innerHTML=`${bar('PANEL','筛选抽屉','修改后统一应用')}
       <div class="ftt-row"><button type="button" class="fk-btn" data-k="open" aria-haspopup="dialog" aria-controls="${dlg}" aria-expanded="false" data-focus-home>筛选<span data-k="n"></span></button><div data-k="chips"></div></div>
       <div class="ftt-row"><span class="fk-result" data-k="res"></span></div>
       <div data-k="table"></div>
@@ -74,7 +74,7 @@
             <div class="fk-group"><div class="t"><span>营收区间（本月）</span><b data-k="d-rng-t"></b></div><div data-k="d-rng"></div></div>
             <div class="fk-group"><div class="t"><span>环比同期</span></div><div data-k="d-gr"></div></div></div>
           <div class="fk-drawer-f"><span data-k="pending"></span><span class="fk-row"><button type="button" class="fk-btn" data-k="reset">重置</button><button type="button" class="fk-btn primary" data-k="apply">应用</button></span></div></div></div>
-      <p class="ftt-note">筛选项超过一屏时收进抽屉：<b>抽屉里的改动先记为「未应用」</b>，点「应用」一次提交；关闭或 Esc 放弃改动并回到「筛选」按钮。</p>`;
+      <p class="ftt-note">抽屉中的选择会暂存为草稿。<b>点击「应用」后更新表格</b>，关闭抽屉或按 Esc 放弃本次修改。</p>`;
     const wrap=qk(root,'wrap'),openBtn=qk(root,'open'),drawer=wrap.querySelector('.fk-drawer');
     const dReg=FK.chips(qk(root,'d-reg'),{items:[{id:'all',label:'全部'},...REG.map(r=>({id:r.id,label:r.name}))],mode:'multi',value:[],label:'大区',onChange:v=>{draft.regions=REG.map(r=>r.id).filter(id=>v.includes(id));paintDraft();}});   // REG order, so comparisons and the address ignore click order
     const dRng=range2(qk(root,'d-rng'),{min:0,max:MAXV,step:5,value:[0,MAXV],label:'营收',fmt:x=>x+' 万元',onChange:v=>{draft.range=v;paintDraft();}});
@@ -106,7 +106,7 @@
       emptyText:'没有符合条件的省份'});
     function render(){
       const rows=rowsFor(st),n=active(st),tot=q({}).rev,sumRev=sum(rows.map(r=>r.rev));
-      qk(root,'n').textContent=n?` · ${n}`:'';openBtn.setAttribute('aria-label',n?`筛选，已应用 ${n} 项`:'筛选');
+      qk(root,'n').textContent=n?` · ${n}`:'';openBtn.setAttribute('aria-label',n?`筛选 · ${n}，已应用 ${n} 项`:'筛选');
       const items=[];if(st.regions.length)items.push({id:'regions',label:`大区：<b>${st.regions.length===1?regName(st.regions[0]):regName(st.regions[0])+' +'+(st.regions.length-1)}</b>`,aria:'大区：'+st.regions.map(regName).join('、')});
       if(!same(st.range,DEF.range))items.push({id:'range',label:`营收：<b>${st.range[0]}–${st.range[1]} 万</b>`,aria:`营收 ${st.range[0]} 到 ${st.range[1]} 万元`});
       if(st.growth!=='all')items.push({id:'growth',label:`环比：<b>${st.growth==='up'?'增长':'下降'}</b>`,aria:'环比'+(st.growth==='up'?'增长':'下降')});
@@ -118,7 +118,9 @@
       say(root,rows.length?`符合 ${rows.length} 个省份，营收 ${WU(sumRev)}`:'没有符合条件的省份');
     }
     const enc=s=>same(s,INIT)?null:`r=${s.regions.join(',')};v=${s.range.join('-')};g=${s.growth}`;
-    const dec=v=>{const m=/^r=([\w,]*);v=(\d+)-(\d+);g=(all|up|down)$/.exec(v||'');return m?{regions:m[1]?m[1].split(',').filter(id=>REG.some(r=>r.id===id)):[],range:[+m[2],+m[3]],growth:m[4]}:null;};
+    const dec=v=>{const m=/^r=([\w,]*);v=(\d+)-(\d+);g=(all|up|down)$/.exec(v||'');if(!m||+m[2]>+m[3]||+m[3]>MAXV||+m[2]%5||+m[3]%5)return null;
+      const ids=new Set(m[1].split(','));
+      return {regions:REG.filter(r=>ids.has(r.id)).map(r=>r.id),range:[+m[2],+m[3]],growth:m[4]};};
     function commit(){Hash.set(KEY,enc(st));render();}
     AsOf.on(render);
     root.inspector={targets:[],lookup:T.lookup,placeholder:'轻点任一行查看省份读数'};
@@ -142,7 +144,7 @@
         <div class="ftt-panel"><h4>CHANNEL<b>渠道构成</b></h4><div class="fk-hbars" data-k="b" role="group" aria-label="渠道构成，点击联动"></div></div>
         <div class="ftt-panel"><h4>DAILY<b>逐日营收</b></h4><div class="fk-cols pair" data-k="c" style="height:96px" aria-hidden="true"></div><div class="fk-legend"><span><i class="fk-dot" style="background:var(--s-blue);border-radius:2px"></i>当前条件</span><span><i class="fk-dot" style="background:var(--c-dim);border-radius:2px"></i>全部</span></div></div></div>
       <p class="ftt-hint" data-k="hint"></p>
-      <p class="ftt-note">来源图不被自己的联动条件过滤（避免 A→B→A 回环），只高亮被点的一项；其余图按「筛选 ∩ 联动」重算。联动条件以<b>虚线 chip</b> 出现在回显条里，✕、再点同一项或 Esc 都能撤销。</p>`;
+      <p class="ftt-note">点选一项，来源图保留全部数据供比较，其他图同步更新。<b>再次点选或按 Esc 取消联动。</b></p>`;
     const sw=FK.toggle(qk(root,'sw'),{checked:true,onChange:v=>{st.on=v;if(!v){st.lr=null;st.lc=null;}sel={r:null,c:null};commit();say(root,v?'已开启图表联动':'已关闭图表联动，单击只选中');}});
     const rc=FK.chips(qk(root,'range'),{items:RANGES.map(([id,label])=>({id,label})),mode:'single',value:'month',label:'时间',onChange:v=>{st.range=v;commit();}});
     const ms=FK.multi(qk(root,'ms'),{label:'区域',value:[],options:REG.map(r=>({id:r.id,name:r.name,meta:()=>WU(q({...span_(),regions:[r.id]}).rev)})),onChange:v=>{st.regions=REG.filter(r=>v.includes(r.id)).map(r=>r.id);if(st.lr&&st.regions.length&&!st.regions.includes(st.lr)){st.lr=null;say(root,'联动的区域已被筛掉，联动条件随之清除');}commit();}});
@@ -178,7 +180,7 @@
       rc.set(st.range);ms.refresh();
     }
     const enc=s=>{const p=[];if(s.range!=='month')p.push('t='+s.range);if(s.regions.length)p.push('g='+s.regions.join(','));if(s.lr)p.push('lr='+s.lr);if(s.lc)p.push('lc='+s.lc);if(!s.on)p.push('x=0');return p.join(';')||null;};
-    const dec=v=>{if(!v)return null;const o={...DEF,regions:[]};v.split(';').forEach(kv=>{const [k,x]=kv.split('=');if(k==='t'&&RANGES.some(r=>r[0]===x))o.range=x;if(k==='g')o.regions=x.split(',').filter(id=>REG.some(r=>r.id===id));if(k==='lr'&&REG.some(r=>r.id===x))o.lr=x;if(k==='lc'&&CH.some(c=>c.id===x))o.lc=x;if(k==='x')o.on=x!=='0';});return o;};
+    const dec=v=>{if(!v)return null;const o={...DEF,regions:[]};v.split(';').forEach(kv=>{const [k,x]=kv.split('=');if(k==='t'&&RANGES.some(r=>r[0]===x))o.range=x;if(k==='g'&&x)o.regions=REG.filter(r=>x.split(',').includes(r.id)).map(r=>r.id);if(k==='lr'&&REG.some(r=>r.id===x))o.lr=x;if(k==='lc'&&CH.some(c=>c.id===x))o.lc=x;if(k==='x')o.on=x!=='0';});return o;};
     function commit(){Hash.set(KEY,enc(st));render();}
     AsOf.on(render);
     const readBar=(kind,id)=>{const m=kind==='r'?cur.A:cur.B,v=m.get(id)||{rev:0,ord:0},tot=[...m.values()].reduce((s,x)=>s+x.rev,0);
@@ -195,13 +197,13 @@
   ChartDemos.flt_result=(root,C)=>{
     const KEY='f10',DEF={region:'all',t:60};let st={...DEF};
     root.classList.add('ftt-host');
-    root.innerHTML=`${bar('RESULT','结果条与空态','空结果给出路，不给空白')}
+    root.innerHTML=`${bar('RESULT','结果条与空态','按单日营收筛选')}
       <div class="ftt-row"><span class="ftt-lab">区域</span><div data-k="reg"></div></div>
       <div class="ftt-row"><label class="ftt-lab" for="${root.id}-t">单日营收 ≥</label><input type="range" id="${root.id}-t" min="0" max="80" step="5" data-k="t" style="flex:1;max-width:260px;accent-color:var(--s-blue)"><b class="ftt-span" data-k="tv" style="min-width:52px"></b></div>
       <div class="ftt-row"><span class="fk-result" data-k="res"></span></div>
       <div data-k="ok"><div class="fk-strip" data-k="strip"></div><div class="fk-legend"><span><i class="fk-dot" style="background:var(--s-blue);border-radius:2px"></i>符合条件</span><span><i class="fk-dot" style="background:var(--c-track);border-radius:2px"></i>不符合</span><span><i class="fk-dot none" style="border-radius:2px"></i>截至日之后</span></div></div>
       <div class="ftt-empty" data-k="empty" hidden><div class="big">没有符合条件的日子</div><div class="sub" data-k="why"></div><div class="ftt-row" data-k="exits"></div></div>
-      <p class="ftt-note">结果条常驻：既是反馈，也是「是不是筛过头了」的自检。空结果时<b>说原因 + 给三条可点的出路</b>，按钮直接改写条件，不用一个个回去删。</p>`;
+      <p class="ftt-note">结果栏会显示符合条件的天数。没有匹配数据时，<b>可直接放宽条件</b>，也可以保留区域并调整门槛。</p>`;
     const rg=FK.chips(qk(root,'reg'),{items:[{id:'all',label:'全部'},...REG.map(r=>({id:r.id,label:r.name}))],mode:'single',value:'all',label:'区域',onChange:v=>{st.region=v;commit();}});
     const tIn=qk(root,'t');tIn.addEventListener('input',()=>{st.t=+tIn.value;commit(true);});tIn.addEventListener('keydown',e=>e.stopPropagation());
     const strip=qk(root,'strip');strip.innerHTML=Array.from({length:22},(_,i)=>`<span data-d="${i+1}">${i+1}</span>`).join('');
@@ -230,7 +232,7 @@
       ...cells.map((c,i)=>({el:c,read:()=>{const d=i+1;return d>cur.E?{title:`9 月 ${d} 日`,rows:[['状态','截至日之后，暂无数据']]}:{title:`9 月 ${d} 日 · ${st.region==='all'?'全部区域':regName(st.region)}`,rows:[['营收',text(dayRev(d),'amount')],['阈值',st.t+' 万元'],['结果',dayRev(d)>=st.t?'符合':'不符合']]};}}))],placeholder:'轻点结果条或任一天查看读数'};
     cells.forEach(c=>c.setAttribute('tabindex','-1'));
     function reset(){st={...DEF};Hash.set(KEY,null,{push:false});render();}
-    const dec=v=>{const m=/^(all|east|south|north|sw|central|other)~(\d+)$/.exec(v||'');return m?{region:m[1],t:Math.min(80,+m[2])}:null;};
+    const dec=v=>{const m=/^(all|east|south|north|sw|central|other)~(\d+)$/.exec(v||'');return m?{region:m[1],t:Math.min(80,Math.round(+m[2]/5)*5)}:null;};
     const h=dec(Hash.get(KEY));if(h){st=h;touched(root);}render();
     Hash.on(KEY,v=>{st=dec(v)||{...DEF};render();});
     return {reset};
@@ -264,10 +266,10 @@
       qk(root,'rows').innerHTML=v?[['营收',WU(v.rev)],[`日目标（${wday(day)>4?'周末':'工作日'}）`,t?WU(t):'—'],['达成',t?`<span class="st-${s}">${P(v.rev/t)}</span>`:'—'],['订单',N(v.ord)+' 单'],['客单价',nf(Math.round(aov(v.rev,v.ord)))+' 元'],['较上周同日',prev?deltaHTML(dlt(v.rev,prev.rev)):'—']].map(([a,b])=>`<div class="r"><span>${a}</span><b>${b}</b></div>`).join(''):`<div class="r"><span>状态</span><b>截至日之后，暂无数据</b></div>`;
       qk(root,'week').textContent=`本周 ${md(w0)}–${md(addD(w0,6))}：达标 ${cnt.good} · 接近 ${cnt.warn} · 未达 ${cnt.bad}${wk.length<7?`（有数据 ${wk.length} 天）`:''}`;
       const inSep=parts(day).m===9,isAs=day===AsOf.key(),btn=qk(root,'asof');
-      btn.disabled=!inSep||isAs;btn.textContent=isAs?`当前截至日 ${md(day)}`:inSep?`设为截至日 → 全页按 ${md(day)} 重算`:'8 月不作截至日';
+      btn.disabled=!inSep||isAs;btn.textContent=isAs?`当前截至日 ${md(day)}`:inSep?`将截至日设为 ${md(day)}`:'8 月不作截至日';
       qk(root,'latest').hidden=AsOf.latest();
       summary(parts(day).m);
-      qk(root,'asof-note').textContent=AsOf.latest()?'截至日决定「本月 / 本季 / 本年」累计到哪一天；卡内分段仍决定口径（D3）。':`全页截至 ${md(AsOf.key())}：筛选、页签、表格三组与 K04、K05 已按该日重算。`;
+      qk(root,'asof-note').textContent=AsOf.latest()?'截至日影响筛选、页签、表格和两张目标卡（K04、K05）。':`联动数据截至 ${md(AsOf.key())}：筛选、页签、表格三组与 K04、K05 已按该日重算。`;
     }
     function summary(m){const n=m===9?AsOf.get():31,days=Array.from({length:n},(_,i)=>key(2026,m,i+1)).filter(k=>dayAt(k)),cnt={good:0,warn:0,bad:0};days.forEach(k=>cnt[dayStatus(k)]++);
       const weeks=[];days.forEach(k=>{const w0=addD(k,-wday(k));let w=weeks.find(x=>x.w0===w0);if(!w){w={w0,days:[]};weeks.push(w);}w.days.push(k);});
@@ -279,13 +281,13 @@
     let summaryWeeks=[];
     const wd=1800/(22+8*.75),we=wd*.75;
     qk(root,'note').innerHTML=`<b>日目标按星期加权</b>（周末 0.75：9 月工作日 ${W(wd)} 万、周末 ${W(we)} 万）。若按平均日目标 60 万判定，9 月的红点全部落在周六日——那是星期规律，不是经营问题。`;
-    qk(root,'asof').addEventListener('click',()=>{if(parts(day).m!==9)return;AsOf.set(parts(day).d);say(root,`截至日已设为 ${md(day)}，筛选、页签、表格与 K04、K05 已按该日重算`);});
-    qk(root,'latest').addEventListener('click',()=>{AsOf.set(22);day=AsOf.key();cal.set({value:day,focus:day});paint();});
+    qk(root,'asof').addEventListener('click',()=>{if(parts(day).m!==9)return;AsOf.set(parts(day).d);qk(root,'latest').focus({preventScroll:true});say(root,`截至日已设为 ${md(day)}，筛选、页签、表格与 K04、K05 已按该日重算`);});
+    qk(root,'latest').addEventListener('click',()=>{AsOf.set(22);Hash.set(KEY,null,{push:false});day=AsOf.key();cal.set({value:day,focus:day});paint();cal.focus();});
     AsOf.on(()=>{if(day>AsOf.key())day=AsOf.key();cal.set({value:day,focus:day});paint();});
     const wkLookup=el=>{if(!el.classList.contains('fk-wk'))return null;const w=summaryWeeks[+el.dataset.w];if(!w)return null;return {el,read:()=>({title:`${md(w.days[0])}–${md(w.days[w.days.length-1])} 这一周`,rows:w.days.map(k=>[`${md(k)} 周${WDN[wday(k)]}`,`${W(dayAt(k).rev)} 万 · ${STL[dayStatus(k)]}`]),foot:'日目标按星期加权；周末权重 0.75'})};};
     root.inspector={lookup:wkLookup,targets:[{el:qk(root,'rows'),read:()=>cur.v?{title:`${md(day)} · 日目标`,rows:[['营收',text(cur.v.rev,'amount')],['日目标',cur.t?text(cur.t,'amount'):'—'],['达成',cur.t?P(cur.v.rev/cur.t,2):'—'],['判定',STL[cur.s]]],foot:'日目标 = 月目标 ÷（工作日数 + 周末天数 × 0.75），周末再 × 0.75'}:{title:md(day),rows:[['状态','暂无数据']]}}],placeholder:'轻点读数查看日目标算法'};
     function reset(){if(!AsOf.latest())AsOf.set(22);day=AsOf.key();Hash.set(KEY,null,{push:false});cal.set({value:day,focus:day,ym:'2026-09'});paint();}
-    const dec=v=>{const m=/^(\d\d)(\d\d)$/.exec(v||'');if(!m)return null;const k=key(2026,+m[1],+m[2]);return k>=DMIN&&k<=AsOf.key()?k:null;};
+    const dec=v=>{const m=/^(\d\d)(\d\d)$/.exec(v||'');if(!m)return null;const k=sampleDate(m[1],m[2]);return k&&k<=AsOf.key()?k:null;};
     const h=dec(Hash.get(KEY));if(h){day=h;cal.set({value:day,focus:day});}if(h||!AsOf.latest())touched(root);paint();
     Hash.on(KEY,v=>{day=dec(v)||AsOf.key();cal.set({value:day,focus:day});paint();});
     return {reset};
@@ -293,5 +295,5 @@
 
   /* ---------- page-level as-of pill ---------- */
   (function pill(){const run=()=>{const el=document.getElementById('asof-pill');if(!el)return;const paint=()=>{el.classList.toggle('moved',!AsOf.latest());
-      el.innerHTML=AsOf.latest()?`数据截至 <b>9/22</b>`:`全页截至 <b>${md(AsOf.key())}</b> <button type="button">回到最新</button>`;el.querySelector('button')?.addEventListener('click',()=>AsOf.set(22));};paint();AsOf.on(paint);};
+      el.innerHTML=AsOf.latest()?`数据截至 <b>9/22</b>`:`联动数据截至 <b>${md(AsOf.key())}</b> <button type="button">回到最新</button>`;el.querySelector('button')?.addEventListener('click',()=>{AsOf.set(22);el.tabIndex=-1;el.focus({preventScroll:true});});};paint();AsOf.on(paint);};
     if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',run);else run();})();

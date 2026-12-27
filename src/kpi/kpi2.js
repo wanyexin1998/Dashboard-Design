@@ -10,29 +10,37 @@
       <div class="kpi-tiles">${cards.map(c=>{const f=fmt(c.v,MET[c.m].kind,{unit:MET[c.m].unit});return `<div class="kpi-card" data-state="ok" role="group" aria-label="${c.title}">
         ${head(MET[c.m].en,c.title,period(SC.month.span),true)}
         <div class="kpi-stack">
-          <div class="kpi-layer" data-layer="data">${valueHTML('num',f.unit)}<div class="kpi-meta">${chipHTML('warn','!','数据延迟 8 小时','stale')}</div></div>
+          <div class="kpi-layer" data-layer="data">${valueHTML('num',f.unit)}<div class="kpi-meta"><span data-k="avg">日均 ${nf(c.v/SC.month.elapsed,1)} ${f.unit}</span>${chipHTML('warn','!','数据延迟 8 小时','stale')}</div></div>
           <div class="kpi-layer" data-layer="loading" aria-hidden="true"><i class="kpi-skel" style="width:64%;height:26px;margin-top:10px"></i><i class="kpi-skel" style="width:40%;margin-top:12px"></i></div>
           <div class="kpi-layer" data-layer="empty"><div class="kpi-value" data-k="empty"><span class="kpi-num is-empty">—</span></div><div class="kpi-meta">${c.empty}</div></div>
           <div class="kpi-layer" data-layer="error"><p class="kpi-msg">数据源超时，未取到本月数据</p><button type="button" class="kpi-retry">重试</button></div>
         </div>
-        <div class="kpi-foot"><span data-k="foot">更新于 ${A.updated}</span><span>${c.foot}</span></div></div>`;}).join('')}</div>`;
+        <div class="kpi-foot"><span data-k="foot">更新于 ${A.updated}</span><span data-k="definition">${c.foot}</span></div></div>`;}).join('')}</div>`;
     const tiles=[...root.querySelectorAll('.kpi-card')];let state='ok',timer=0;
     const setSeg=segWire(root,s=>setState(s));
     function setState(s){
       clearTimeout(timer);state=s;setSeg(s);
       tiles.forEach((tile,i)=>{tile.dataset.state=s;const c=cards[i];
-        tile.querySelectorAll('.kpi-layer').forEach(l=>{const on=l.dataset.layer===(s==='ok'||s==='stale'?'data':s);l.setAttribute('aria-hidden',String(!on));l.querySelectorAll('[data-metric-target]').forEach(t=>t.setAttribute('aria-hidden',String(!on)));});
+        tile.querySelectorAll('.kpi-layer').forEach(l=>{const on=l.dataset.layer===(s==='ok'||s==='stale'?'data':s);l.inert=!on;l.setAttribute('aria-hidden',String(!on));l.querySelectorAll('[data-metric-target]').forEach(t=>t.setAttribute('aria-hidden',String(!on)));});
         q(tile,'stale').hidden=s!=='stale';
+        q(tile,'avg').hidden=s!=='ok';
+        q(tile,'definition').textContent=c.m==='ord'&&s!=='ok'&&s!=='stale'?'按已支付订单统计':c.foot;
+        tile.setAttribute('aria-busy',String(s==='loading'));
         q(tile,'foot').textContent=s==='loading'?'加载中…':s==='error'?'上次成功 '+A.updated:s==='stale'?'更新于 '+A.stale:'更新于 '+A.updated;
         const f=fmt(c.v,MET[c.m].kind,{unit:MET[c.m].unit});
         tile.setAttribute('aria-label',s==='loading'?c.title+'，加载中':s==='empty'?c.title+'，暂无数据':s==='error'?c.title+'，加载失败':`${c.title} ${f.num}${f.unit}${s==='stale'?'，数据延迟':''}`);
       });
     }
-    tiles.forEach(tile=>tile.querySelector('.kpi-retry').addEventListener('click',()=>{setState('loading');timer=setTimeout(()=>{setState('ok');run(450);},900);}));
+    tiles.forEach(tile=>tile.querySelector('.kpi-retry').addEventListener('click',()=>{setState('loading');
+      root.querySelector('[data-choice=loading]').focus();
+      timer=setTimeout(()=>{
+        setState('ok');run(450);
+        root.querySelector('[role=status]').textContent='已恢复营收和订单数据';
+      },900);}));
     function run(dur=700){count(C,key,cards.map((c,i)=>({el:q(tiles[i],'num'),to:c.v,format:v=>fmt(v,MET[c.m].kind,{unit:MET[c.m].unit}).num})),dur);}
     const targets=[];
     tiles.forEach((tile,i)=>{const c=cards[i],m=MET[c.m],unitText=fmt(c.v,m.kind,{unit:m.unit}).unit||m.unit;
-      targets.push({el:q(tile,'info'),read:()=>({title:c.title+' · 口径',rows:[['统计区间',SC.month.span],['更新于',state==='stale'?A.stale:A.updated],['单位',unitText]],foot:'口径：'+m.note})});
+      targets.push({el:q(tile,'info'),read:()=>({title:c.title+' · 口径',rows:[['统计区间',SC.month.span],[state==='error'?'上次成功':'更新于',state==='loading'?'加载中…':state==='stale'?A.stale:A.updated],['单位',unitText]],foot:'口径：'+m.note})});
       targets.push({el:q(tile,'num-box'),read:()=>({title:c.title,rows:[['卡面',text(c.v,m.kind,{unit:m.unit})],['完整值',c.full(c.v)],['统计区间',SC.month.span]],foot:state==='stale'?`超过 6 小时未更新（最近 ${A.stale}），显示上次结果`:'≥ 1 万用万、≥ 1 亿用亿；卡面简写，读数浮层给全值'})});
       targets.push({el:q(tile,'empty'),read:()=>({title:c.title,rows:[['状态','暂无数据'],['原因',c.empty]],foot:'空值显示 —，并写明原因；零值照常显示 0'})});
     });
@@ -95,7 +103,7 @@
     root.innerHTML=`<div class="kpi-tiles one"><div class="kpi-card" role="group">
       ${head('TARGET','营收目标达成',seg('统计周期',[['month','本月'],['quarter','本季'],['year','本年']],'month'))}
       <div class="kpi-value" data-k="rate-box"><span class="kpi-num" data-k="rate">0%</span><span class="unit" data-k="span"></span><span class="kpi-push" data-k="pace"></span></div>
-      <div class="kpi-progress"><div class="kpi-track"><i class="kpi-fill" data-k="fill"></i><span class="kpi-hit" data-k="hit"></span></div><span class="kpi-marker" data-k="marker"><span class="kpi-marker-label" data-k="mlabel"></span></span></div>
+      <div class="kpi-progress"><div class="kpi-track"><i class="kpi-fill" data-k="fill"></i><span class="kpi-hit" role="img" data-k="hit"></span></div><span class="kpi-marker" data-k="marker"><span class="kpi-marker-label" data-k="mlabel"></span></span></div>
       <div class="kpi-facts"><div data-k="f-target">目标<b></b></div><div data-k="f-done">达成<b></b></div><div data-k="f-gap">差额<b></b></div><div data-k="f-need"><span data-k="left"></span><b></b></div></div></div></div>`;
     const tile=root.querySelector('.kpi-card'),el=k=>q(tile,k);
     const scaleOf=s=>K.cardScale('amount',s.target,s.cur.rev);
@@ -103,7 +111,7 @@
       const u=scaleOf(to);
       el('rate').textContent=K.fmt(p.rate,'rate').num;el('fill').style.width=(Math.min(p.rate,1)*100).toFixed(2)+'%';
       el('marker').style.left=(p.time*100).toFixed(2)+'%';
-      const lab=el('mlabel');lab.textContent='时间进度 '+K.fmt(p.time,'rate').num;lab.style.transform=p.time>.86?'translateX(-100%) translateX(8px)':'translateX(-50%)';
+      const lab=el('mlabel');lab.textContent='时间进度 '+K.fmt(p.time,'rate').num;lab.style.transform=p.time<.16?'translateX(-8px)':p.time>.84?'translateX(-100%) translateX(8px)':'translateX(-50%)';
       [['f-target',p.target],['f-done',p.done],['f-gap',p.gap],['f-need',p.need]].forEach(([k,v])=>{el(k).querySelector('b').textContent=text(v,'amount',{scale:k==='f-need'?'万':u,short:true});});
     }
     function show(to,dur){

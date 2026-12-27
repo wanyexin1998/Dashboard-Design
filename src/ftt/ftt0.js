@@ -65,6 +65,19 @@
   const spanText=(a,b)=>a===b?md(a):`${md(a)} – ${md(b)}`;
   const DMIN=key(2026,8,1),DLAST=key(2026,9,22);                    // 逐日数据范围
 
+  // MMDD in a shared address must name a real date in the sample period.
+  function sampleDate(m,d){
+    const k=key(2026,+m,+d);
+    return k>=DMIN&&k<=DLAST&&dkey(dnum(k))===k?k:null;
+  }
+  function sampleRange(m){
+    if(!m)return null;
+    const from=sampleDate(m[1],m[2]),to=sampleDate(m[3],m[4]);
+    if(!from||!to||from>to)return null;
+    const end=to>AsOf.key()?AsOf.key():to;
+    return {from:from>end?end:from,to:end};
+  }
+
   /* ---------- 3 · page-level state: URL hash + as-of date (decision D3 / D7) ---------- */
   const Hash=(()=>{
     let map=new Map(),lastPush=0,writing=false;const subs=new Map(),MARK={chartHash:1};
@@ -89,11 +102,15 @@
     };
   })();
   const AsOf=(()=>{
-    let day=22;const subs=[];
-    const h=Hash.get('asof');if(h&&/^09\d\d$/.test(h)){const d=+h.slice(2);if(d>=1&&d<=22)day=d;}
+    // Share links and history traversal must interpret malformed dates the same way.
+    function dayFromHash(v){
+      const d=/^09\d\d$/.test(v)?Number(v.slice(2)):0;
+      return d>=1&&d<=22?d:22;
+    }
+    let day=dayFromHash(Hash.get('asof'));const subs=[];
     function set(d,{silent=false}={}){d=Math.max(1,Math.min(22,d|0));if(d===day)return;day=d;if(!silent)Hash.set('asof',d===22?null:'09'+pad(d));
       subs.forEach(fn=>fn(day));document.dispatchEvent(new CustomEvent('chart-asof',{detail:{day,key:key(2026,9,day)}}));}
-    Hash.on('asof',v=>set(v&&/^09\d\d$/.test(v)?+v.slice(2):22,{silent:true}));
+    Hash.on('asof',v=>set(dayFromHash(v),{silent:true}));
     // A shared link can open on an earlier as-of date. Modules outside this one only hear the event (K04 / K05),
     // so announce the starting date once the page has been built.
     if(day!==22)setTimeout(()=>document.dispatchEvent(new CustomEvent('chart-asof',{detail:{day,key:key(2026,9,day)}})),0);

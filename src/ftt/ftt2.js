@@ -51,7 +51,7 @@
           <div class="fk-cols" data-k="cols" aria-hidden="true"></div></div>
         <div class="ftt-empty" data-k="empty" hidden><div class="big">今日数据尚未产出</div><div class="sub" data-k="why"></div><div class="ftt-row"><button type="button" class="fk-btn" data-k="to-yday">看昨日</button></div></div>
       </div>
-      <p class="ftt-note">选中态用反色，和分段控件同一套选中语法；<b>「今日」没有数据时写原因，不写 0</b>。对比口径：日 / 周比上周同期，月比上月同期，滚动区间比前一段等长区间。</p>`;
+      <p class="ftt-note">按日或周查看时，与上周同期对比。按月查看时，与上月同期对比。<b>滚动区间与前一段等长区间对比。</b></p>`;
     const ch=FK.chips(qk(root,'chips'),{items:PRE.map(([id,label])=>({id,label})),mode:'single',value:'month',label:'快捷时间',onChange:id=>{st={preset:id};commit();}});
     const custom=qk(root,'custom'),pane=qk(root,'pop');
     const cal=FK.cal(qk(root,'cal'),{mode:'range',month:'2026-09',min:DMIN,max:()=>AsOf.key(),monthMax:'2026-09-30',onPick:({from,to,done})=>{draft={from,to};qk(root,'ok').disabled=!done;qk(root,'picked').textContent=done?`${spanText(from,to)} · ${dayRange(from,to).length} 天`:`起点 ${md(from)}，再点终点`;}});
@@ -97,9 +97,9 @@
       ch.set(st.preset==='custom'?null:st.preset);cal.set({});
     }
     const enc=s=>s.preset==='custom'?`c${s.from.slice(5).replace('-','')}-${s.to.slice(5).replace('-','')}`:s.preset==='month'?null:s.preset;
-    const dec=v=>{if(!v)return null;if(PRE.some(p=>p[0]===v))return {preset:v};const m=/^c(\d\d)(\d\d)-(\d\d)(\d\d)$/.exec(v);if(!m)return null;return {preset:'custom',from:key(2026,+m[1],+m[2]),to:key(2026,+m[3],+m[4])};};
+    const dec=v=>{if(!v)return null;if(PRE.some(p=>p[0]===v))return {preset:v};const m=/^c(\d\d)(\d\d)-(\d\d)(\d\d)$/.exec(v);const dates=sampleRange(m);return dates?{preset:'custom',...dates}:null;};
     function commit(){Hash.set(KEY,enc(st));render();}
-    AsOf.on(()=>{cal.set({});render();});
+    AsOf.on(()=>{pop.close(false);st=dec(Hash.get(KEY))||{...DEF};render();});
     root.inspector={targets:[
       {el:qk(root,'big'),read:()=>{const {r,v,cmp}=cur;return {title:`营收 · ${spanText(r.from,r.to)}`,rows:[['营收',text(v.rev,'amount')],['全值',nf(Math.round(v.rev*1e4))+' 元'],[r.cmpLabel+(cmp&&cmp.from?` ${spanText(cmp.from,cmp.to)}`:''),cmp?text(cmp.rev,'amount'):'—'],['变化',cmp?dlt(v.rev,cmp.rev).text:'—']],foot:cmp?'只拿已有数据的天数逐日对齐比较；变化 = 本期 ÷ 对比期 − 1':cur.cmpNote};}},
       {el:qk(root,'facts'),read:()=>{const {v}=cur;return {title:'订单 · 日均 · 客单价',rows:[['订单',N(v.ord)+' 单'],['有数据天数',v.days+' 天'],['日均营收',text(v.rev/Math.max(1,v.days),'amount')],['客单价',nf(Math.round(aov(v.rev,v.ord)))+' 元']],foot:'日均按有数据的天数算；客单价 = 营收 ÷ 订单'};}},
@@ -127,7 +127,7 @@
           <div data-k="k-ord"><div class="ftt-lab">订单</div><div class="ftt-big"><span class="v" data-k="ord">0</span><span class="u">单</span></div><div data-k="d-ord"></div></div></div>
         <div class="fk-cols pair" data-k="cols" aria-hidden="true" style="margin-top:8px"></div>
         <div class="ftt-legend fk-legend"><span><i class="fk-dot" style="background:var(--s-blue);border-radius:2px"></i>本期</span><span><i class="fk-dot" style="background:var(--c-dim);border-radius:2px"></i>对比期</span></div></div>
-      <p class="ftt-note">预设 + 自定义两级结构；<b>对比期跟着区间走</b>：上期同期 = 每一天往前挪一个月。7 月与 2025 年 8 月没有逐日数据时写「—」并说明，不补 0。</p>`;
+      <p class="ftt-note">选择预设日期或自定义起止日。<b>上月同期</b>将日期逐日往前移一个月，缺少记录时显示「—」。</p>`;
     const PRESETS=[['d7','近 7 天'],['d14','近 14 天'],['month','本月'],['last','上月'],['all','8/1 至今']];
     const presetRange=id=>{const E=AsOf.key();switch(id){case 'd7':return [addD(E,-6),E];case 'd14':return [addD(E,-13),E];case 'month':return [key(2026,9,1),E];case 'last':return [key(2026,8,1),key(2026,8,31)];default:return [DMIN,E];}};
     const trig=qk(root,'trig'),pane=qk(root,'pop');
@@ -160,9 +160,9 @@
       say(root,`${spanText(st.from,st.to)}，营收 ${WU(v.rev)}${dr?`，${lab}${dr.dir} ${dr.text.replace(K.MINUS,'')}`:''}`);
     }
     const enc=s=>{const d=DEF();if(s.from===d.from&&s.to===d.to&&s.cmp===d.cmp)return null;return `${s.from.slice(5).replace('-','')}-${s.to.slice(5).replace('-','')}.${s.cmp}`;};
-    const dec=v=>{const m=v&&/^(\d\d)(\d\d)-(\d\d)(\d\d)\.(mom|yoy|none)$/.exec(v);return m?{from:key(2026,+m[1],+m[2]),to:key(2026,+m[3],+m[4]),cmp:m[5]}:null;};
+    const dec=v=>{const m=v&&/^(\d\d)(\d\d)-(\d\d)(\d\d)\.(mom|yoy|none)$/.exec(v);const dates=sampleRange(m);return dates?{...dates,cmp:m[5]}:null;};
     function commit(){Hash.set(KEY,enc(st));render();}
-    AsOf.on(()=>{const wasLatest=st.to>=addD(AsOf.key(),0);if(st.from===key(2026,9,1))st.to=AsOf.key();cal.set({});render();});
+    AsOf.on(()=>{pop.close(false);st=dec(Hash.get(KEY))||DEF();cal.set({});render();});
     root.inspector={targets:[
       {el:qk(root,'k-rev'),read:()=>({title:'营收 · 本期 vs 对比期',rows:[['本期',text(cur.v.rev,'amount')],[cur.lab,cur.ok?text(cur.cs.rev,'amount'):'—'],['变化',cur.ok?dlt(cur.v.rev,cur.cs.rev).text:'—']],foot:cur.cr?`对比期 ${spanText(cur.cr[0],cur.cr[1])}；逐日对齐，缺一天就不算变化`:'已选择不对比'})},
       {el:qk(root,'k-ord'),read:()=>({title:'订单 · 本期 vs 对比期',rows:[['本期',N(cur.v.ord)+' 单'],[cur.lab,cur.ok?N(cur.cs.ord)+' 单':'—'],['变化',cur.ok?dlt(cur.v.ord,cur.cs.ord).text:'—']],foot:'订单按支付日统计'})}],placeholder:'轻点营收或订单查看对比口径'};
@@ -177,13 +177,13 @@
     const KEY='f03',OPTS=[{id:'all',name:'全部'},...CH.map(c=>({id:c.id,name:c.name}))];let val='all',active=0;
     const lb=nid('lb'),lab=nid('lab'),vid=nid('val');
     root.classList.add('ftt-host');
-    root.innerHTML=`${bar('SINGLE SELECT','单选下拉','候选 ≤ 10 · 只能选，不能输入')}
+    root.innerHTML=`${bar('SINGLE SELECT','单选下拉','从列表中选择一项')}
       <div class="ftt-row"><span class="fk-anchor"><div class="fk-field" role="combobox" tabindex="0" aria-haspopup="listbox" aria-labelledby="${lab} ${vid}" data-k="combo"><span class="k" id="${lab}">业务线</span><b id="${vid}" data-k="val"></b><span class="caret" aria-hidden="true">▾</span></div>
         <div class="fk-pop" role="listbox" id="${lb}" aria-labelledby="${lab}" data-k="list" style="min-width:200px"></div></span><span class="ftt-span" data-k="span"></span></div>
       <div class="ftt-panel" data-k="out"><div class="ftt-big" data-k="big"><span class="v" data-k="v">0</span><span class="u">万元</span><span class="u" data-k="share"></span></div>
         <div class="ftt-facts" data-k="facts"><span>订单<b data-k="ord"></b></span><span>客单价<b data-k="aov"></b></span><span>环比同期<b data-k="d"></b></span></div>
         <div class="fk-hbars" data-k="bars" style="margin-top:10px"></div></div>
-      <p class="ftt-note">选中项带 ✓，不用色块；方向键只移动高亮，<b>Enter / Tab 才确认</b>（APG select-only combobox）。未选中的业务线在下方降为浅色，保留比较参照。</p>`;
+      <p class="ftt-note">选中一条业务线查看营收，其他业务线保留作参照。用方向键浏览，<b>按 Enter 或 Tab 确认。</b></p>`;
     const combo=qk(root,'combo'),list=qk(root,'list');
     list.innerHTML=OPTS.map((o,i)=>`<div class="fk-opt" role="option" id="${lb}-${o.id}" data-i="${i}"><span>${o.name}</span><span class="num" data-k="n-${o.id}"></span><span class="tick" aria-hidden="true"></span></div>`).join('');
     const opts=[...list.children];
@@ -232,12 +232,12 @@
   ChartDemos.flt_multi=(root,C)=>{
     const KEY='f04',DEF=['east','south','north'];
     root.classList.add('ftt-host');
-    root.innerHTML=`${bar('MULTI SELECT','多选下拉','候选 &gt; 100 时先搜后选')}
+    root.innerHTML=`${bar('MULTI SELECT','多选下拉','可搜索 · 可全选')}
       <div class="ftt-row"><span data-k="ms"></span><span class="ftt-span" data-k="selcount"></span></div>
       <div class="ftt-panel"><div class="ftt-big" data-k="big"><span class="v" data-k="v">0</span><span class="u">万元</span><span class="u" data-k="share"></span></div>
         <div class="ftt-facts" data-k="facts"><span>订单<b data-k="ord"></b></span><span>环比同期<b data-k="d"></b></span></div>
         <div class="fk-hbars" data-k="bars" style="margin-top:10px"></div></div>
-      <p class="ftt-note">触发器写「华东 +2」，面板里有搜索、全选（半选态）与计数；<b>已选项在重新打开时置顶</b>。每勾一项即时生效（D2）；Enter 勾选、Ctrl / ⌘ + A 全选、Esc 先清搜索再关闭。</p>`;
+      <p class="ftt-note">每次勾选立即生效，重新打开时<b>已选区域排在最前</b>。按 Ctrl / ⌘ + A 全选，按 Esc 清空搜索或关闭列表。</p>`;
     let cur=null;
     const ms=FK.multi(qk(root,'ms'),{label:'区域',value:DEF,options:REG.map(r=>({id:r.id,name:r.name,meta:()=>WU(q({regions:[r.id]}).rev)})),onChange:v=>{const s=REG.filter(r=>v.includes(r.id)).map(r=>r.id);Hash.set(KEY,s.join(',')===DEF.join(',')?null:(s.join(',')||'none'));render();}});
     function render(){
@@ -267,14 +267,14 @@
     const label=k=>{const x=LEAVES.find(l=>l.key===k);return dupe(x.name)?`${x.name}（${x.city}）`:x.name;};
     let sel=new Set(DEF),path=['east.js','east.js.nj'];
     root.classList.add('ftt-host');
-    root.innerHTML=`${bar('CASCADER','级联筛选','策略：全路径匹配')}
+    root.innerHTML=`${bar('CASCADER','级联筛选','按省、市、区县匹配')}
       <div class="ftt-row"><span class="fk-anchor"><button type="button" class="fk-field" data-k="trig" aria-haspopup="dialog"><span class="k">区县</span><b data-k="tv"></b><span class="caret" aria-hidden="true">▾</span></button>
         <div class="fk-pop" role="dialog" aria-label="按省 / 市 / 区选择" data-k="pop" style="width:min(420px,calc(100vw - 32px))"><div class="fk-casc" data-k="casc"></div>
           <div class="fk-foot"><span data-k="fs"></span><span class="fk-row"><button type="button" class="fk-btn" data-k="clear">清空</button><button type="button" class="fk-btn primary" data-k="done">完成</button></span></div></div></span>
         <span class="ftt-span" data-k="count"></span></div>
       <div class="fk-applied" data-k="chips"></div>
       <div class="ftt-panel"><div class="ftt-big" data-k="big"><span class="v" data-k="v">0</span><span class="u">万元</span><span class="u" data-k="share"></span></div><div class="fk-hbars" data-k="bars" style="margin-top:10px;--lab:84px"></div><p class="ftt-note" data-k="dup" style="margin-top:8px"></p></div>
-      <p class="ftt-note">显示值（鼓楼）与筛选值（江苏 / 南京 / 鼓楼）分开存：<b>末级重名时只认全路径</b>。→ 进入下一级、← 返回上一级，Space 勾选区县。</p>`;
+      <p class="ftt-note">同名区县按完整路径区分。按 → 进入下一级，← 返回上一级，<b>空格键勾选区县。</b></p>`;
     const trig=qk(root,'trig'),casc=qk(root,'casc');
     const count=node=>node.kids?node.kids.reduce((s,k)=>s+count(k),0):sel.has(node.key)?1:0;
     function renderCols(focusCol=null){
@@ -304,7 +304,7 @@
     function render(){
       const keys=[...sel],tot=q({}),val=sum(keys.map(k=>FD.geo(k).rev));cur={keys,val,tot};
       qk(root,'tv').textContent=!keys.length?'全部':keys.length===1?label(keys[0]):`${label(keys[0])} +${keys.length-1}`;
-      trig.setAttribute('aria-label',`区县：${keys.length?keys.map(k=>FD.geo(k).names.slice(1).join(' / ')).join('、'):'全部'}，点击修改`);
+      trig.setAttribute('aria-label',`区县${qk(root,'tv').textContent}，${keys.length?keys.map(k=>FD.geo(k).names.slice(1).join(' / ')).join('、'):'全部'}，点击修改`);
       qk(root,'count').textContent=`已选 ${keys.length} 个区县`;
       FK.applied(qk(root,'chips'),{items:keys.map(k=>{const g=FD.geo(k);return {id:k,label:`${g.names.slice(1).join(' / ')}`,aria:g.names.slice(1).join(' / ')};}),onRemove:id=>{sel.delete(id);commit();},onClear:()=>{sel.clear();commit();},empty:'未选区县 · 显示全部'});
       K.count(C,'f05',[{el:qk(root,'v'),from:parseFloat(qk(root,'v').textContent.replace(/,/g,''))||0,to:keys.length?val:tot.rev,format:x=>W(x)}],600);
@@ -330,12 +330,12 @@
   ChartDemos.flt_facet=(root,C)=>{
     const KEY='f06';let chs=[],sgs=['repeat'];
     root.classList.add('ftt-host');
-    root.innerHTML=`${bar('FACET','维度 chips','候选 ≤ 6 才平铺')}
+    root.innerHTML=`${bar('FACET','维度筛选','渠道与客群可多选')}
       <div class="ftt-row"><span class="ftt-lab">渠道</span><div data-k="ch"></div></div>
       <div class="ftt-row"><span class="ftt-lab">客群</span><div data-k="sg"></div></div>
       <div class="fk-mx" data-k="mx" aria-hidden="true"></div>
       <div class="ftt-facts" data-k="facts"><span>营收<b data-k="rev"></b></span><span>订单<b data-k="ord"></b></span><span>客单价<b data-k="aov"></b></span></div>
-      <p class="ftt-note">一维一行，行首写维度名；「全部」= 这一维不设条件。<b>图例不承担筛选</b>：chips 只放在数据上方，不放图下方。</p>`;
+      <p class="ftt-note">每行控制一个维度。选择「全部」清除该维度的限制，<b>另一行的选择保持不变。</b></p>`;
     const onCh=v=>{chs=v;commit();},onSg=v=>{sgs=v;commit();};
     const cc=FK.chips(qk(root,'ch'),{items:[{id:'all',label:'全部'},...CH.map(c=>({id:c.id,label:c.name}))],mode:'multi',value:chs,label:'渠道',onChange:onCh});
     const sc=FK.chips(qk(root,'sg'),{items:[{id:'all',label:'全部'},...SEG.map(s=>({id:s.id,label:s.name}))],mode:'multi',value:sgs,label:'客群',onChange:onSg});
