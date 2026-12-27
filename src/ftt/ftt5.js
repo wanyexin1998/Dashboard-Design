@@ -220,7 +220,7 @@
       const grand=sum(data.map(g=>g.rev)),grandO=sum(data.map(g=>g.ord));
       table.querySelectorAll('tbody,tfoot').forEach(x=>x.remove());
       data.forEach(g=>{const tb=document.createElement('tbody'),gid=`${cap}-${g.r.id}`,isOpen=open.has(g.r.id);
-        tb.innerHTML=`<tr class="grp" data-key="${g.r.id}"><th scope="rowgroup" id="${gid}"><button type="button" class="tb-exp" aria-expanded="${isOpen}" aria-controls="${g.members.map(m=>gid+'-'+m.id).join(' ')}" aria-label="${isOpen?'收起':'展开'} ${g.r.name}">▸</button>${g.r.name} <span class="sub">${g.members.length} 个渠道 · 小计</span></th><td class="num">${W(g.rev)}</td><td class="barcol"></td><td class="num">${P(g.rev/grand)}</td><td class="num">${N(g.ord)}</td></tr>`+
+        tb.innerHTML=`<tr class="grp" data-key="${g.r.id}" data-metric-target="true"><th scope="rowgroup" id="${gid}"><button type="button" class="tb-exp" aria-expanded="${isOpen}" aria-controls="${g.members.map(m=>gid+'-'+m.id).join(' ')}" aria-label="${isOpen?'收起':'展开'} ${g.r.name}">▸</button>${g.r.name} <span class="sub">${g.members.length} 个渠道 · 小计</span></th><td class="num">${W(g.rev)}</td><td class="barcol"></td><td class="num">${P(g.rev/grand)}</td><td class="num">${N(g.ord)}</td></tr>`+
           g.members.map(m=>`<tr class="member" id="${gid}-${m.id}" data-key="${m.id}" data-metric-target="true" tabindex="-1"${isOpen?'':' hidden'}><th scope="row">${m.name}</th><td class="num">${W(m.rv)}</td><td class="barcol"><span class="tb-bar"><i style="width:${(m.rv/g.rev*100).toFixed(1)}%"></i></span><span class="tb-barv">${P(m.rv/g.rev)}</span></td><td class="num mut">${P(m.rv/grand)}</td><td class="num">${N(m.ov)}</td></tr>`).join('');
         table.appendChild(tb);});
       const tf=document.createElement('tfoot');tf.innerHTML=`<tr><th scope="row">合计</th><td class="num">${W(grand)}</td><td class="barcol"></td><td class="num">100.0%</td><td class="num">${N(grandO)}</td></tr>`;table.appendChild(tf);
@@ -229,8 +229,22 @@
     qk(root,'all').addEventListener('click',()=>{open=new Set(REG.map(r=>r.id));render();say(root,'已全部展开');});
     qk(root,'none').addEventListener('click',()=>{open.clear();render();say(root,'已全部收起');});
     AsOf.on(render);
-    root.inspector={targets:[],lookup:el=>{if(!el.classList?.contains('member'))return null;const [rid]=el.dataset.key.split('-'),g=data.find(x=>x.r.id===rid),m=g.members.find(x=>x.id===el.dataset.key);
-      return {el,read:()=>({title:`${g.r.name} · ${m.name}`,rows:[['营收',text(m.rv,'amount')],['组内占比',P(m.rv/g.rev)],['组小计',text(g.rev,'amount')],['订单',N(m.ov)+' 单']],foot:'组内先比（占小计），组间再比（占全部）'})};},placeholder:'轻点渠道行查看组内占比'};
+    root.inspector={lookup:el=>{
+      if(!el.matches('tr.grp,tr.member'))return null;
+      const [region]=el.dataset.key.split('-'),g=data.find(x=>x.r.id===region);
+      if(el.classList.contains('grp'))return {el,read:()=>({
+        title:g.r.name+' · 区域小计',
+        rows:[['营收',text(g.rev,'amount')],['占全部',P(g.rev/sum(data.map(x=>x.rev)))],
+          ['订单',N(g.ord)+' 单'],['客单价',N(aov(g.rev,g.ord))+' 元']],
+        foot:'含'+g.members.map(m=>m.name).join('、')+'。折叠不影响合计。'
+      })};
+      const m=g.members.find(x=>x.id===el.dataset.key);
+      return {el,read:()=>({
+        title:g.r.name+' · '+m.name,rows:[['营收',text(m.rv,'amount')],
+          ['组内占比',P(m.rv/g.rev)],['组小计',text(g.rev,'amount')],['订单',N(m.ov)+' 单']],
+        foot:'组内占比按所属区域的营收计算。'
+      })};
+    },placeholder:'轻点区域查看小计，轻点渠道查看组内占比'};
     function reset(){open=new Set(['east','south']);render();}
     render();
     return {reset};

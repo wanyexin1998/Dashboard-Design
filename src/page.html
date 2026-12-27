@@ -399,7 +399,16 @@ window.ChartKit = (() => {
       });
       cells.push(rect);
     });
-    root.inspector={targets:cells.map((el,i)=>({el,read:()=>({title:dateText(data[i].date)+' · UTC',rows:[['打卡次数',data[i].value+' 次',palette[Math.min(data[i].value,4)]],['连续打卡',data[i].run+' 天'],['色阶',data[i].value>=4?'4 次及以上':data[i].value+' 次']]})}))};
+    // Only the date and values change between days. Format each day once.
+    root.inspector={fixedPanel:true,targets:cells.map((el,i)=>{
+      const {date,value,run}=data[i],times=value+' 次';
+      const day={title:dateText(date)+' · UTC',rows:[
+        ['打卡次数',times,palette[Math.min(value,4)]],
+        ['连续打卡',run+' 天'],
+        ['色阶',value>=4?'4 次及以上':times]
+      ]};
+      return {el,read:()=>day};
+    })};
     C.s('text', { x: 22, y: 205, fill: 'var(--c-text-4)', 'font-size': 9, 'letter-spacing': .8, text: '少' }, svg);
     palette.forEach(function (color, i) { C.s('rect', { x: 57 + i * 15, y: 194, width: 11, height: 11, rx: 2, fill: color }, svg); });
     C.s('text', { x: 136, y: 205, fill: 'var(--c-text-4)', 'font-size': 9, 'letter-spacing': .8, text: '多' }, svg);
@@ -1165,32 +1174,50 @@ ChartDemos.goal=function(root,C){
     const cols=Array.from({length:6},(_,i)=>{const x=64+i*70,g=C.s('g',{},f.svg);const a=C.s('rect',{x:x-17,width:14,rx:3,fill:P.green},g),b=C.s('rect',{x:x+3,width:14,rx:3,fill:P.purple},g);const tick=f.text(x,207,'',{'text-anchor':'middle'});const hit=C.s('rect',{x:x-27,y:22,width:54,height:168,fill:'transparent'},g);f.action(g,'',()=>{selected=selected===i?-1:i;paint();});g.addEventListener('focus',()=>{if(g.matches(':focus-visible')&&document.documentElement.dataset.input!=='pointer'){focused=i;inspect();}});g.addEventListener('blur',()=>{focused=-1;inspect();});return {x,g,a,b,tick,hit};});
     const path=C.s('path',{fill:'none',stroke:P.gold,'stroke-width':2.5,pathLength:1,'stroke-dasharray':'1','pointer-events':'none'},f.svg);
     const legend=document.createElement('div');legend.className='ext-legend';legend.setAttribute('role','group');legend.setAttribute('aria-label','组合图系列');legend.innerHTML=['营收 · 左轴','成本 · 左轴','毛利率 · 右轴'].map((name,i)=>`<button aria-pressed="true" style="--series:${[P.green,P.purple,P.gold][i]}" data-series="${i}"><i></i>${name}</button>`).join('');root.insertBefore(legend,f.note);
-    legend.querySelectorAll('button').forEach(b=>b.addEventListener('click',()=>{const i=Number(b.dataset.series);if(shown[i]&&shown.filter(Boolean).length===1){f.note.textContent='至少保留一个系列';root.querySelector('[role=status]').textContent=f.note.textContent;return;}shown[i]=!shown[i];b.setAttribute('aria-pressed',String(shown[i]));paint();}));
+    const amountText=f.metricEl.firstElementChild.firstChild,unitText=f.metricEl.lastElementChild.firstChild;
+    const noteText=document.createTextNode('');
+    f.note.replaceChildren(noteText);
+    legend.querySelectorAll('button').forEach(b=>b.addEventListener('click',()=>{
+      const i=Number(b.dataset.series);
+      if(shown[i]&&shown.filter(Boolean).length===1){
+        noteText.data='至少保留一个系列';
+        root.querySelector('[role=status]').textContent=noteText.data;
+        return;
+      }
+      shown[i]=!shown[i];b.setAttribute('aria-pressed',String(shown[i]));
+      emphasis=null;
+      paint();
+    }));
     const dot=C.s('circle',{r:4.5,fill:P.gold,stroke:'var(--c-surface)','stroke-width':2,'pointer-events':'none',visibility:'hidden'},f.svg);
     const total=values=>values.reduce((sum,value)=>sum+value,0);
     const margin=(revenue,cost)=>revenue?(1-cost/revenue)*100:0;
     const lineY=i=>188-margin(current[0][i],current[1][i])/60*160;
-    // The curve and axes stay put during scrubbing. Only emphasis and the current figures change.
+    // Scrubbing between adjacent months changes two pairs of bars. A
+    // change to the series, or entering/leaving the chart, affects them all.
+    let emphasis=null;
+    function emphasize(i,active){
+      const opacity=active<0||active===i?'1':'.28';
+      cols[i].a.setAttribute('opacity',shown[0]?opacity:'0');
+      cols[i].b.setAttribute('opacity',shown[1]?opacity:'0');
+    }
     function inspect(){
       const active=hovered>=0?hovered:focused>=0?focused:selected;
-      cols.forEach((o,i)=>{
-        const opacity=active<0||active===i?'1':'.28';
-        [o.a,o.b].forEach((bar,j)=>{
-          const value=shown[j]?opacity:'0';
-          if(bar.getAttribute('opacity')!==value)bar.setAttribute('opacity',value);
-        });
-      });
-      if(active>=0&&shown[2]){
-        dot.setAttribute('cx',cols[active].x);
-        dot.setAttribute('cy',lineY(active));
-        dot.setAttribute('visibility','visible');
-      }else dot.setAttribute('visibility','hidden');
-      const [revenue,cost]=current.map(series=>active<0?total(series):series[active]);
+      if(active!==emphasis){
+        if(emphasis!=null&&emphasis>=0&&active>=0){
+          emphasize(emphasis,active);emphasize(active,active);
+        }else cols.forEach((_,i)=>emphasize(i,active));
+        dot.setAttribute('visibility',active>=0&&shown[2]?'visible':'hidden');
+        if(active>=0&&shown[2])dot.setAttribute('cx',cols[active].x);
+        emphasis=active;
+      }
+      if(active>=0&&shown[2])dot.setAttribute('cy',lineY(active));
+      const revenue=active<0?total(current[0]):current[0][active];
+      const cost=active<0?total(current[1]):current[1][active];
       const amount=String(Math.round(revenue)),unit=(active<0?'半年':'当月')+'营收 · 万元';
-      if(f.metricEl.firstElementChild.textContent!==amount)f.metricEl.firstElementChild.textContent=amount;
-      if(f.metricEl.lastElementChild.textContent!==unit)f.metricEl.lastElementChild.textContent=unit;
+      if(amountText.data!==amount)amountText.data=amount;
+      if(unitText.data!==unit)unitText.data=unit;
       const note=`${active<0?'合计':cols[active].tick.textContent}：成本 ${Math.round(cost)} 万元 · 毛利率 ${margin(revenue,cost).toFixed(1)}%`;
-      if(f.note.textContent!==note)f.note.textContent=note;
+      if(noteText.data!==note)noteText.data=note;
     }
     function paint(){
       let d='';
@@ -1215,8 +1242,8 @@ ChartDemos.goal=function(root,C){
     function change(id,entering=false){mode=id;selected=-1;focused=-1;hovered=-1;const start=current.map(a=>[...a]);C.animate(f.key,entering?1100:750,t=>{entrance=entering?t:1;current=sets[mode].map((a,j)=>a.map((v,i)=>lerp(start[j][i],v,t)));paint();});}
     f.buttons(change);root.addEventListener('keydown',e=>{if(e.key==='Escape'){selected=-1;paint();}});
     const comboTip=i=>({title:`${i+1+(mode==='h2'?6:0)} 月`,rows:[shown[0]?['营收',sets[mode][0][i]+' 万元',P.green]:null,shown[1]?['成本',sets[mode][1][i]+' 万元',P.purple]:null,shown[2]?['毛利率',((1-sets[mode][1][i]/sets[mode][0][i])*100).toFixed(1)+'%',P.gold]:null].filter(Boolean)});
-    root.inspector={targets:cols.map((c,i)=>({el:c.g,read:()=>comboTip(i)})),probe:{svg:f.svg,min:64,max:414,top:22,bottom:189,count:()=>6,read:comboTip,hover:i=>{hovered=i;inspect();},guide:false}};
-    function reset(){current=sets.h1.map(a=>a.map(()=>0));entrance=0;shown=[true,true,true];legend.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed','true'));f.set('h1');change('h1',true);}reset();return {reset};
+    root.inspector={targets:cols.map((c,i)=>({el:c.g,read:()=>comboTip(i)})),probe:{svg:f.svg,fixedPanel:true,min:64,max:414,top:22,bottom:189,count:()=>6,read:comboTip,hover:i=>{hovered=i;inspect();},guide:false}};
+    function reset(){current=sets.h1.map(a=>a.map(()=>0));entrance=0;emphasis=null;shown=[true,true,true];legend.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed','true'));f.set('h1');change('h1',true);}reset();return {reset};
   };
   ChartDemos.waterfall=(root,C)=>{
     const f=frame(root,C,'PROFIT BRIDGE · 利润变动','<b>0</b><span>期末利润 · 万元</span>',[['actual','实际'],['plan','预算']],'瀑布图数据');
@@ -1498,18 +1525,31 @@ window.ChartInspector=(()=>{
       if(probe.guide!==false)guide=ChartKit.s('line',{y1:probe.top,y2:probe.bottom,stroke:'var(--c-text)','stroke-width':1,'stroke-opacity':.35,'stroke-dasharray':'3 5','pointer-events':'none',visibility:'hidden'},probe.svg);
     }
     const shell=root.closest('.specimen-shell'),specimen=root.closest('.specimen');let guideX=NaN,guideOn=false;
-    function settle(){if(specimen.dataset.interacted!=='true')specimen.dataset.interacted='true';if(!ready){ChartKit.finish(root);ready=true;}}
+    function settle(){
+      if(ready)return;
+      if(specimen.dataset.interacted!=='true')specimen.dataset.interacted='true';
+      ChartKit.finish(root);ready=true;
+    }
     ChartKit.trackLayout(shell);
     ChartKit.trackLayout(probe?.svg);
-    function sample(i){const index=ChartKit.clamp(Math.round(i),0,probe.count()-1);return {el:probe.svg,index,read:()=>probe.read(index)};}
+    function sample(i){
+      const index=ChartKit.clamp(Math.round(i),0,probe.count()-1);
+      if(active?.el===probe.svg&&active.index===index)return active;
+      return {el:probe.svg,index,read:()=>probe.read(index)};
+    }
     function resolve(e,keys=false){
       if(locked)return locked;
       const onProbe=probe&&(e.target===probe.svg||probe.svg.contains(e.target));
       if(onProbe&&!keys){
         const p=ChartKit.localPoint(probe.svg,e);
-        if(p&&p.y>=probe.top&&p.y<=probe.bottom&&p.x>=probe.min-18&&p.x<=probe.max+18)return sample((p.x-probe.min)/(probe.max-probe.min)*(probe.count()-1));
+        if(p&&p.y>=probe.top&&p.y<=probe.bottom&&p.x>=probe.min-18&&p.x<=probe.max+18){
+          // A one-day reporting period collapses both ends of the axis.
+          const span=probe.max-probe.min;
+          return sample(span>0?(p.x-probe.min)/span*(probe.count()-1):0);
+        }
       }
-      const el=e.target.closest?.('[data-metric-target]');
+      // Cells and row marks are often the direct target of the move.
+      const el=targets.has(e.target)?e.target:e.target.closest?.('[data-metric-target]');
       if(el&&!keys&&e.type==='pointermove'&&current===api&&active?.el===el&&active.index===undefined&&!active.drag&&el.getAttribute('aria-hidden')!=='true')return active;
       const found=el?(targets.get(el)||adapter.lookup?.(el)):null;
       if(found&&(keys||el.getAttribute('aria-hidden')!=='true'))return found;
@@ -1541,6 +1581,7 @@ window.ChartInspector=(()=>{
       if(!box){hide();return;}
       place(box,sameContent);
     }
+    const fid=id+'-floating';
     let dockText='',panelTarget=null;
     function render(box=measure()){
       if(!active)return;
@@ -1550,6 +1591,7 @@ window.ChartInspector=(()=>{
       // Leave the shared panel alone when another card is now on screen.
       if(!off&&!box){hide();return;}
       const data=active.read();if(!data){hide();return;}
+      const continuing=current===api&&!off&&!floating.hidden;
       if(current&&current!==api)current.hide();
       current=api;
       const signature=off||keyboard?JSON.stringify(data):'';
@@ -1563,27 +1605,28 @@ window.ChartInspector=(()=>{
         lastText=signature;
         if(keyboard)live.textContent=[data.title,...data.rows.map(r=>r[0]+' '+safeValue(r[1])),data.foot||''].join('，');
       }
-      // Only the current owner writes the shared on-screen panel.
-      const continuing=!off&&floating.dataset.owner===id&&!floating.hidden;
-      if(!off&&(changed||!continuing)){
-        content(floating,data);
-        if(!continuing)floating.dataset.owner=id;
+      // Changing the sample does not change the panel's owner, id or
+      // visibility. Write those only when entering a card or changing mode.
+      if(!off&&(changed||!continuing))content(floating,data);
+      if(!continuing){
+        if(!off)floating.dataset.owner=id;
+        if(floating.hidden!==off)floating.hidden=off;
+        if(floating.id!==fid)floating.id=fid;
+        root.classList.add('metric-inspecting');
       }
-      const fid=id+'-floating';
-      if(floating.hidden!==off)floating.hidden=off;
-      if(floating.id!==fid)floating.id=fid;
-      if(!root.classList.contains('metric-inspecting'))root.classList.add('metric-inspecting');
       if(guide&&active.index!==undefined){
         const x=probe.min+active.index/Math.max(1,probe.count()-1)*(probe.max-probe.min);
         if(x!==guideX){guide.setAttribute('x1',x);guide.setAttribute('x2',x);guideX=x;}
         if(!guideOn){guide.setAttribute('visibility','visible');guideOn=true;}
       }
       updateHover(active.index??-1);
-      const described=off?id:fid;
-      if(active.el.getAttribute('aria-describedby')!==described)active.el.setAttribute('aria-describedby',described);
-      // The clock and goal handle only change short numeric fields.
-      // Changing targets still requires a new fit, even within one card.
-      const fixed=panelTarget===active.el&&(probe?.fixedPanel||active.fixedPanel);
+      if(!continuing||panelTarget!==active.el){
+        const described=off?id:fid;
+        if(active.el.getAttribute('aria-describedby')!==described)active.el.setAttribute('aria-describedby',described);
+      }
+      // An adapter can declare a single, invariant row layout for all its
+      // marks. Otherwise a different target always gets a fresh measurement.
+      const fixed=adapter.fixedPanel||(panelTarget===active.el&&(probe?.fixedPanel||active.fixedPanel));
       panelTarget=active.el;
       position(box,continuing&&(!changed||fixed));
     }

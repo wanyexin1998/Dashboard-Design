@@ -3,16 +3,15 @@
 //  N1 narrow (390) + touch: tap a target → the card's dock shows the readout (floating stays hidden) and keeps it
 import { chromium } from 'playwright';
 import { PAGE, url } from '../lib.mjs';
+import { readingTarget } from './target.mjs';
 const FILE=process.argv[2]||PAGE,ONLY=(process.argv[3]||'bars,line,combo,share,kpi_tabs,kpi_hero,tbl_cross,matrix').split(',').filter(Boolean);
 const b=await chromium.launch();const out=[];let bad=0;
 async function run(label,ctxOpts,fn){const ctx=await b.newContext(ctxOpts);const p=await ctx.newPage();p.setDefaultTimeout(4000);const perr=[];p.on('pageerror',e=>perr.push(e.message));
   await p.goto(url(FILE));await p.waitForTimeout(700);await p.addStyleTag({content:'html,body{scroll-behavior:auto!important}'});
   for(const id of ONLY){
     await p.evaluate(id=>{const el=document.getElementById(id);el.scrollIntoView({block:'start'});window.scrollBy(0,-90);},id);await p.waitForTimeout(1300);
-    const t=await p.evaluate(id=>{const root=document.querySelector('#'+id+' .chart-host');
-      const els=[...root.querySelectorAll('svg[data-metric-probe],[data-metric-target]')].filter(e=>{const r=e.getBoundingClientRect();if(r.width<4||r.height<4||e.closest('[hidden]')||r.top<100||r.bottom>innerHeight-10)return false;const x=r.left+r.width/2,y=r.top+r.height/2,top=document.elementFromPoint(x,y);return top&&(e===top||e.contains(top));});
-      if(!els.length)return null;const r=els[0].getBoundingClientRect();return {x:r.left+r.width/2,y:r.top+r.height/2};},id);
-    if(!t){out.push(`${label} ${id}: 没有可点的目标`);continue;}
+    const t=await p.evaluate(readingTarget,{id});
+    if(!t)throw Error(id+' has no visible data target');
     const r=await fn(p,id,t);if(!r.ok)bad++;out.push(`${label} ${id}: ${r.ok?'PASS':'FAIL'} ${r.msg}`);
   }
   if(perr.length){bad++;out.push(`${label} pageerrors: ${perr.slice(0,2).join(' | ')}`);}
@@ -28,4 +27,5 @@ await run('N1 窄屏触屏',{viewport:{width:390,height:844},hasTouch:true,isMob
   await p.waitForTimeout(600);const b2=await state(p,id);
   return {ok:!a.vis&&a.dock!=='placeholder'&&b2.dock===a.dock,msg:`浮层=${a.vis} 停靠区=「${a.dock}」 600ms后=「${b2.dock}」`};});
 out.forEach(s=>console.log(s));console.log(bad?'RED':'GREEN');
+if(bad)process.exitCode=1;
 await b.close();

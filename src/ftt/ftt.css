@@ -615,3 +615,10 @@ html[data-input="pointer"] .has-inspector [data-metric-target]:focus-visible{fil
   .tb-pan button[aria-disabled=true]{color:GrayText;border-color:GrayText}
   .tb-pan button[aria-disabled=true] svg{opacity:1}
 }
+/* The active tab panel offers a single keyboard path through related values. */
+.ftt-host [data-tab-reading],.ftt-host .tk-stack .seg[data-tab-reading]{cursor:help}
+.tk-alert-copy{border-radius:5px;min-width:0}
+.tk-alert-copy .d{font-size:11px;line-height:1.55}
+.ftt-tile[data-tab-reading]:is(:hover,:focus-visible){border-color:var(--c-outline);background:var(--c-hover)}
+html[data-input="keyboard"] .has-inspector [data-tab-reading]:focus-visible{outline:2px solid var(--c-focus);outline-offset:2px;filter:none}
+html[data-input="keyboard"] .has-inspector .tk-stack .seg[data-tab-reading]:focus-visible{outline-offset:-2px}

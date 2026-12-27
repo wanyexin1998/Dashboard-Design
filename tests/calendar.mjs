@@ -56,12 +56,48 @@ try {
             K.text(data.rev,'amount'),
             K.nf(Math.round(data.ord))+' 单',
             K.nf(Math.round(data.rev*10000/data.ord))+' 元',
-            K.fmt(data.rev/rev,'rate',{d:1}).num
+            K.fmt(data[metric]/(metric==='rev'?rev:ord),'rate',{d:1}).num
           ];
-          if(displayed!==wanted||JSON.stringify(values)!==JSON.stringify(expected)){
+          const name=metric==='rev'?'营收占比':'订单占比';
+          if(reading?.rows[3]?.[0]!==name||displayed!==wanted||JSON.stringify(values)!==JSON.stringify(expected)){
             issues.push(['T02',metric,groupKey,id,displayed,wanted,values,expected]);
           }
         }
+        for(const panel of pills.querySelectorAll('[role=tabpanel]')){
+          const segs=[...panel.querySelectorAll('.seg')];
+          const labels=[...panel.querySelectorAll('.fk-legend>span')];
+          if(!segs.length||segs.length!==labels.length)issues.push(['T02 legend count',metric]);
+          for(const [i,seg] of segs.entries()){
+            const data=window.FilterData.q({[group[panel.dataset.p]]:[seg.dataset.id]});
+            const part=K.fmt(data[metric]/(metric==='rev'?rev:ord),'rate',{d:1}).num;
+            const reading=pills.inspector.lookup(seg).read();
+            const share=reading.rows.find(([name])=>name===(metric==='rev'?'营收占比':'订单占比'));
+            if(seg.dataset.m!==metric||!seg.getAttribute('aria-label').endsWith(' '+part)||
+                !labels[i]?.textContent.endsWith(' '+part)||share?.[1]!==part){
+              issues.push(['T02 legend',metric,seg.dataset.id,labels[i]?.textContent,share,part]);
+            }
+          }
+        }
+      }
+      // T05 recomputes its alerts and the details behind them on the same date.
+      const alerts=document.querySelector('#tab_badge .chart-host');
+      const issue=id=>alerts.querySelector('[data-p=watch] [data-issue='+id+']');
+      const target=window.KpiData.DATA.target.month;
+      const price=rev*10000/ord,goal=target.rev*10000/target.ord;
+      const rate=K.fmt(price/goal,'rate',{d:1}).num;
+      const actualPrice=alerts.inspector.lookup(issue('w3')).read();
+      const values=[K.nf(Math.round(price))+' 元',K.nf(Math.round(goal))+' 元',rate,'关注'];
+      if(issue('w3').querySelector('b').textContent!==rate||
+        JSON.stringify(actualPrice.rows.map(r=>r[1]))!==JSON.stringify(values)){
+        issues.push(['T05 客单价',actualPrice,values]);
+      }
+      const regions=window.FilterData.q({},'region'),last=window.FilterData.qBase({},'region');
+      const change=K.change(regions.get('central').rev,last.get('central').rev,{change:'ratio',polarity:'up'}).text;
+      const count=[...regions].filter(([key,row])=>row.rev<last.get(key).rev).length;
+      const alert=issue('w1');
+      if(alert.querySelector('b').textContent!==change||
+        !alert.textContent.includes(count?'有 '+count+' 个':'均未下降')){
+        issues.push(['T05 华中',change,count,alert.textContent]);
       }
       const label=document.querySelector('.kpi-marker-label');
       const rect=label.getBoundingClientRect(),box=label.closest('.kpi-card').getBoundingClientRect();

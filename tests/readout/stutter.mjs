@@ -4,7 +4,8 @@
 //   blink  = panel visible → hidden → visible again during one continuous sweep
 // Usage: node stutter.mjs [file] [ids,comma] [stepPx]
 import { chromium } from 'playwright';
-import { PAGE, url, out } from '../lib.mjs';
+import { PAGE, url } from '../lib.mjs';
+import { readingTarget } from './target.mjs';
 const FILE=process.argv[2]||PAGE,ONLY=(process.argv[3]||'').split(',').filter(Boolean),STEP=+(process.argv[4]||6);
 const b=await chromium.launch();const p=await b.newPage({viewport:{width:1320,height:900}});p.setDefaultTimeout(5000);
 const perr=[];p.on('pageerror',e=>perr.push(e.message));
@@ -26,24 +27,40 @@ const rows=[];
 for(const id of ids){
   await p.evaluate(id=>{const el=document.getElementById(id);el.scrollIntoView({block:'start'});window.scrollBy(0,-90);},id);
   await p.mouse.move(4,500);await p.keyboard.press('Escape');await p.waitForTimeout(1300);
-  const t=await p.evaluate(id=>{const root=document.querySelector('#'+id+' .chart-host');const R=root.getBoundingClientRect();
-    const els=[...root.querySelectorAll('svg[data-metric-probe],[data-metric-target]')].filter(e=>{const r=e.getBoundingClientRect();if(r.width<4||r.height<4||e.closest('[hidden]')||r.top<100||r.bottom>innerHeight-10)return false;const x=r.left+r.width/2,y=r.top+r.height/2,top=document.elementFromPoint(x,y);return top&&(e===top||e.contains(top));});
-    if(!els.length)return null;const r=els[0].getBoundingClientRect();
-    return {x:r.left+r.width/2,y:r.top+r.height/2,x0:R.left+12,x1:R.right-12,y0:Math.max(110,R.top+8),y1:Math.min(innerHeight-12,R.bottom-8)};},id);
-  if(!t)continue;
+  const t=await p.evaluate(readingTarget,{id});
+  if(!t)throw Error(id+' has no visible data target');
   const row={id,n:0,vis:0,frozen:0,blink:0,worst:0};
   for(const dir of ['h','v']){
-    const [a0,a1]=dir==='h'?[t.x0,t.x1]:[t.y0,t.y1];const steps=Math.max(8,Math.round((a1-a0)/STEP));
-    await p.mouse.move(dir==='h'?a0:t.x,dir==='h'?t.y:a0);await p.waitForTimeout(250);
-    let was=null;
-    for(let k=0;k<=steps;k++){
-      const x=dir==='h'?a0+(a1-a0)*k/steps:t.x,y=dir==='h'?t.y:a0+(a1-a0)*k/steps;
-      await p.mouse.move(x,y);const s=await sample(x,y);row.n++;
-      if(s.vis){row.vis++;const off=Math.max(Math.abs(s.dx??0),Math.abs(s.dy??0));if(off>1.5){row.frozen++;row.worst=Math.max(row.worst,Math.round(off));}if(was===false&&row.seen)row.blink++;row.seen=true;}
-      was=s.vis;
+    const horizontal=dir==='h';
+    const [left,right]=horizontal?[t.x0,t.x1]:[t.y0,t.y1];
+    const origin=horizontal?t.x:t.y;
+    const [near,far]=origin-left<right-origin?[left,right]:[right,left];
+    // Start on a verified mark. Crossing a tiny point at speed can take
+    // less time than the intentional hover delay, leaving no panel to test.
+    await p.mouse.move(t.x,t.y);await p.waitForTimeout(250);
+    if(!(await sample(t.x,t.y)).vis)throw Error(id+' did not open its reading');
+    for(const [from,to] of [[origin,near],[near,far]]){
+      const steps=Math.max(1,Math.ceil(Math.abs(to-from)/STEP));
+      let was=null;
+      for(let k=1;k<=steps;k++){
+        const a=from+(to-from)*k/steps,x=horizontal?a:t.x,y=horizontal?t.y:a;
+        await p.mouse.move(x,y);
+        const s=await sample(x,y);row.n++;
+        if(s.odd)throw Error(id+' '+s.odd);
+        if(s.vis){
+          row.vis++;
+          const off=Math.max(Math.abs(s.dx),Math.abs(s.dy));
+          if(off>1.5){row.frozen++;row.worst=Math.max(row.worst,Math.round(off));}
+          if(was===false&&row.seen)row.blink++;
+          row.seen=true;
+        }
+        was=s.vis;
+      }
+      row.seen=false;
     }
-    row.seen=false;await p.mouse.move(4,500);await p.waitForTimeout(300);
+    await p.mouse.move(4,500);await p.waitForTimeout(300);
   }
+  if(!row.vis)throw Error(id+' never displayed a reading during the sweep');
   delete row.seen;rows.push(row);
 }
 const bad=rows.filter(r=>r.frozen);
@@ -52,5 +69,7 @@ rows.filter(r=>r.frozen||r.blink).sort((a,b)=>b.frozen-a.frozen).forEach(r=>cons
 const tot=rows.reduce((s,r)=>({n:s.n+r.n,vis:s.vis+r.vis,frozen:s.frozen+r.frozen,blink:s.blink+r.blink}),{n:0,vis:0,frozen:0,blink:0});
 console.log(`合计 ${rows.length} 张卡：samples=${tot.n} visible=${tot.vis} frozen=${tot.frozen} blink=${tot.blink}`);
 console.log('pageerrors',perr.length?perr.slice(0,3):'none');
-console.log(tot.frozen?'RED':'GREEN');
+const failed=tot.frozen||perr.length||rows.length!==(ONLY.length||51);
+console.log(failed?'RED':'GREEN');
+if(failed)process.exitCode=1;
 await b.close();

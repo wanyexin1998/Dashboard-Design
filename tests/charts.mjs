@@ -31,6 +31,23 @@ async function verify(width,theme){
   // 02 · Columns are weeks. Only the current cell belongs in the Tab sequence.
   const cursor=$('#heatmap .hm-a-cell[tabindex="0"]');
   assert.equal(await $('#heatmap .hm-a-cell').count(),140);
+  await cursor.scrollIntoViewIfNeeded();
+  const streak=await $('#heatmap .chart-host').evaluate(root=>{
+    const dock=root.closest('article').querySelector('.metric-dock');
+    let streak=0;
+    for (const [i,mark] of [...root.querySelectorAll('.hm-a-cell')].entries()){
+      mark.focus({preventScroll:true});
+      const date=new Date(Date.UTC(2026,8,20)-(139-i)*86400000).toISOString().slice(0,10);
+      const [label,times]=mark.getAttribute('aria-label').split('，'),n=parseInt(times,10);
+      streak=n?streak+1:0;
+      const current=[...dock.querySelectorAll('dd')].map(el=>el.textContent);
+      const expected=[n+' 次',streak+' 天',n>=4?'4 次及以上':n+' 次'];
+      if(label!==date||dock.querySelector('strong')?.textContent!==date+' · UTC'||
+          JSON.stringify(current)!==JSON.stringify(expected))throw Error(date+' '+JSON.stringify(current));
+    }
+    return streak;
+  });
+  assert.equal(streak,26);
   await cursor.press('ArrowLeft');
   assert.match(await cursor.getAttribute('aria-label'),/^2026-09-13/);
   await cursor.press('ArrowUp');
@@ -92,11 +109,43 @@ async function verify(width,theme){
   const before=await line.getAttribute('d');
   await choice('line','smooth');await pressed(point);
   assert.notEqual(await line.getAttribute('d'),before);
+  // Sweep in both directions. The two previous bars must fade again,
+  // including when the legend has hidden a subset of the series.
+  const combo=$('#combo'),keys=combo.locator('.ext-legend button');
+  const checkSeries=async(months,offset,mask)=>{
+    const marks=combo.locator('g.ext-action');
+    await combo.locator('svg.chart-svg').scrollIntoViewIfNeeded();
+    const dock=width>700?$('.metric-panel'):combo.locator('.metric-dock');
+    for(const i of [0,1,2,3,4,5,2,0]){
+      await marks.nth(i).locator('rect').last().hover();
+      await p.waitForFunction(([w,wanted])=>{
+        const panel=w>700?document.querySelector('.metric-panel'):document.querySelector('#combo .metric-dock');
+        return !panel.hidden&&panel.querySelector('strong')?.textContent===wanted;
+      },[width,(offset+i+1)+' 月']);
+      const [revenue,cost]=months[i];
+      const rows=[revenue+' 万元',cost+' 万元',((1-cost/revenue)*100).toFixed(1)+'%'];
+      assert.deepEqual(await dock.locator('dd').allTextContents(),rows.filter((_,j)=>mask[j]));
+      assert.equal(await metric('combo'),String(revenue));
+      const opacities=await marks.evaluateAll(gs=>gs.map(g=>[...g.querySelectorAll('rect')].slice(0,2).map(r=>Number(r.getAttribute('opacity')))));
+      assert.deepEqual(opacities,months.map((_,j)=>mask.slice(0,2).map(on=>on?(j===i?1:.28):0)));
+    }
+    await p.mouse.move(0,0);
+    await p.keyboard.press('Escape');
+    assert.equal(await metric('combo'),String(months.reduce((n,pair)=>n+pair[0],0)));
+  };
+  const first=[[72,51],[84,55],[95,63],[88,57],[114,70],[128,77]];
+  const second=[[96,65],[112,72],[104,69],[132,79],[144,85],[152,88]];
+  await checkSeries(first,0,[true,true,true]);
   await buttons('combo',1).press('Enter');
   await choice('combo','h2');
   assert.equal(await $('#combo .ext-action[aria-pressed=true]').count(),0);
   assert.equal(await metric('combo'),'740');
-  for(const button of await $('#combo .ext-legend button').all())await button.click();
+  await checkSeries(second,6,[true,true,true]);
+  await keys.nth(0).click();
+  await checkSeries(second,6,[false,true,true]);
+  await keys.nth(1).click();
+  await checkSeries(second,6,[false,false,true]);
+  await keys.nth(2).click();
   assert.equal(await $('#combo .ext-legend [aria-pressed=true]').count(),1);
   assert.match(await $('#combo .ext-note').textContent(),/至少保留/);
   assert.equal(await metric('waterfall'),'140');

@@ -188,6 +188,7 @@
         if(!anim||reduced())requestAnimationFrame(()=>{ink.style.transition='';});}
       function select(i,{focus=false,source='api',silent=false}={}){
         if(!tabs.length)return;i=Math.max(0,Math.min(tabs.length-1,i));const prev=idx,changed=i!==idx;idx=i;
+        if(changed&&prev>=0)list.closest('.chart-host')?.dispatchEvent(new Event('metric-hide'));
         tabs.forEach((t,j)=>{const on=j===i;t.setAttribute('aria-selected',String(on));t.tabIndex=on?0:-1;t.classList.toggle('on',on);panels[j].hidden=!on;});
         if(changed&&prev>=0&&!reduced()){panels[i].classList.remove('tk-enter');void panels[i].offsetWidth;panels[i].classList.add('tk-enter');}
         moveInk(prev>=0);if(focus)tabs[i].focus();if(['key','click','menu'].includes(source))tabs[i].scrollIntoView({block:'nearest',inline:'nearest'});
